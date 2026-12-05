@@ -45,7 +45,16 @@
       #btnRetry { right: calc(max(10px, env(safe-area-inset-right)) + 124px); }
       #btnView { right: max(10px, env(safe-area-inset-right)); }
 
-      .overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(5,10,25,0.86); text-align: center; padding: 20px; z-index: 20; }
+      .overlay { position: fixed; inset: 0; display: grid; place-items: safe center; background: rgba(5,10,25,0.86); text-align: center; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left)); z-index: 20; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+      #start { cursor: pointer; }
+      .pc { display: inline; }
+      @media (pointer: coarse) { .pc { display: none; } }
+      @media (max-height: 500px) {
+        .panel h1 { font-size: 22px; margin: 0 0 2px; }
+        .panel p { font-size: 12px; margin: 3px 0; line-height: 1.4; }
+        .panel .how { font-size: 11px; }
+        .cta { margin-top: 6px; padding: 8px 20px; }
+      }
       .overlay[hidden] { display: none; }
       .panel { max-width: 560px; }
       .panel h1 { margin: 0 0 6px; letter-spacing: 0.12em; }
@@ -86,8 +95,8 @@
         <p class="how">
           左側をドラッグ：移動（外まで倒すとダッシュ）<br />
           右側をドラッグ：見回す（首振り）／右側を素早く左右にはじく：肩越しに後ろを確認<br />
-          「要求」：ボールを呼ぶ　ボールを持ったら照準の味方に「パス」<br />
-          PC：WASD 移動、マウスドラッグ／Q・E 見回す、Z・C 肩越し確認、Space 要求、F パス、Shift ダッシュ
+          「要求」：ボールを呼ぶ　ボールを持ったら照準の味方に「パス」
+          <span class="pc"><br />PC：WASD 移動、マウスドラッグ／Q・E 見回す、Z・C 肩越し確認、Space 要求、F パス、Shift ダッシュ</span>
         </p>
         <br /><button id="btnStart" class="cta">タップしてスタート</button>
       </div>
