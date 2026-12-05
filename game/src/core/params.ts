@@ -24,6 +24,9 @@ export const BALL = {
   arriveSpeed: 7, // target arrival speed for auto-strength passes (GD-102)
   controlRadius: 1.0, // receive radius (GD-022)
   looseCaptureRadius: 0.9,
+  // The human player gets a wider reach so first-person receiving is not fiddly.
+  playerControlRadius: 1.8,
+  playerLooseCaptureRadius: 1.6,
   looseCaptureMaxSpeed: 5,
   dribbleOffset: 0.6,
 };

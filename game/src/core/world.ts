@@ -251,7 +251,7 @@ const updateBall = (w: World): void => {
   }
   if (pass) {
     const r = unit(w, pass.to);
-    if (r.touchLock === 0 && dist(r.pos, b.pos) <= BALL.controlRadius) {
+    if (r.touchLock === 0 && ballDist(b, r.pos) <= reach(r, BALL.controlRadius, BALL.playerControlRadius)) {
       const s = len(b.vel);
       const rate = s <= TRAP.okSpeed ? TRAP.okRate : s >= TRAP.hardSpeed ? TRAP.hardRate : TRAP.okRate - ((s - TRAP.okSpeed) / (TRAP.hardSpeed - TRAP.okSpeed)) * (TRAP.okRate - TRAP.hardRate);
       if (nextFloat(w.rng) < rate) {
@@ -272,11 +272,23 @@ const updateBall = (w: World): void => {
     for (const u of w.units) {
       if (u.touchLock > 0) continue;
       if (pass && u.side === 'enemy' && pass.cutter !== u.id && len(b.vel) >= BALL.looseCaptureMaxSpeed) continue;
-      const d = dist(u.pos, b.pos);
-      if (d <= BALL.looseCaptureRadius && (!best || d < dist(best.pos, b.pos))) best = u;
+      const d = ballDist(b, u.pos);
+      if (d <= reach(u, BALL.looseCaptureRadius, BALL.playerLooseCaptureRadius) && (!best || d < ballDist(b, best.pos))) best = u;
     }
     if (best) gainBall(w, best);
   }
+};
+
+/** Receive reach: wider for the human player. */
+const reach = (u: Unit, normal: number, player: number): number => (u.isPlayer ? player : normal);
+
+/** Distance from p to the ball's path during the last tick, so a fast ball cannot skip past a receiver. */
+const ballDist = (b: World['ball'], p: Vec): number => {
+  const prev = sub(b.pos, scale(b.vel, DT));
+  const seg = sub(b.pos, prev);
+  const l2 = seg.x * seg.x + seg.y * seg.y;
+  const t = l2 > 0 ? clamp(((p.x - prev.x) * seg.x + (p.y - prev.y) * seg.y) / l2, 0, 1) : 1;
+  return dist(p, add(prev, scale(seg, t)));
 };
 
 const tackles = (w: World): void => {
