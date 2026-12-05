@@ -1,0 +1,174 @@
+{
+ "schema_version": 2,
+ "id": "LV-P06",
+ "version": 1,
+ "title": "降りて受けるセンターフォワード",
+ "goal_text": "CBの間に張っていても届かない。中盤とDFラインの間＝緑の枠へ降りて、半身でパスを受けよう",
+ "clear_text": "クリア！ライン間に降りて受けた",
+ "difficulty": 3,
+ "seed": 860371,
+ "ai_tier": "normal",
+ "pitch_area": {
+  "x_min": 40,
+  "x_max": 105,
+  "y_min": 0,
+  "y_max": 68
+ },
+ "rules": {
+  "offside": true,
+  "shoot_enabled": false
+ },
+ "player_unit": {
+  "unit_id": "A9",
+  "role": "CF"
+ },
+ "start_state": "off_ball",
+ "time_limit_sec": 30,
+ "units": [
+  {
+   "id": "A6",
+   "side": "ally",
+   "role": "DM",
+   "number": 6,
+   "pos": {
+    "x": 52,
+    "y": 34
+   },
+   "facing_deg": 0,
+   "ai_profile": "ally_pivot"
+  },
+  {
+   "id": "A8",
+   "side": "ally",
+   "role": "IH",
+   "number": 8,
+   "pos": {
+    "x": 60,
+    "y": 18
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A10",
+   "side": "ally",
+   "role": "IH",
+   "number": 10,
+   "pos": {
+    "x": 60,
+    "y": 50
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A7",
+   "side": "ally",
+   "role": "WG",
+   "number": 7,
+   "pos": {
+    "x": 76,
+    "y": 5
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_width"
+  },
+  {
+   "id": "A11",
+   "side": "ally",
+   "role": "WG",
+   "number": 11,
+   "pos": {
+    "x": 76,
+    "y": 63
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_width"
+  },
+  {
+   "id": "A9",
+   "side": "ally",
+   "role": "CF",
+   "number": 9,
+   "pos": {
+    "x": 84,
+    "y": 34
+   },
+   "facing_deg": 180,
+   "ai_profile": "player"
+  },
+  {
+   "id": "E9",
+   "side": "enemy",
+   "role": "CF",
+   "number": 9,
+   "pos": {
+    "x": 58,
+    "y": 34
+   },
+   "facing_deg": 180,
+   "ai_profile": "fw_press"
+  },
+  {
+   "id": "E6",
+   "side": "enemy",
+   "role": "DM",
+   "number": 6,
+   "pos": {
+    "x": 68,
+    "y": 30
+   },
+   "facing_deg": 180,
+   "ai_profile": "mf_screen"
+  },
+  {
+   "id": "E4",
+   "side": "enemy",
+   "role": "CB",
+   "number": 4,
+   "pos": {
+    "x": 86,
+    "y": 29
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  },
+  {
+   "id": "E5",
+   "side": "enemy",
+   "role": "CB",
+   "number": 5,
+   "pos": {
+    "x": 86,
+    "y": 39
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  }
+ ],
+ "ball": {
+  "owner": "A6",
+  "pos": {
+   "x": 52.6,
+   "y": 34
+  }
+ },
+ "clear_conditions": {
+  "type": "receive_in_zone",
+  "zone": {
+   "x_min": 71,
+   "x_max": 80,
+   "y_min": 26,
+   "y_max": 42
+  },
+  "body": "semi"
+ },
+ "answers": {
+  "best": {
+   "receive_pos": {
+    "x": 76,
+    "y": 36
+   }
+  }
+ }
+}

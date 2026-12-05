@@ -146,15 +146,16 @@ const gainBall = (w: World, u: Unit): void => {
 };
 
 const checkClear = (w: World, u: Unit, body: 'open' | 'semi' | 'closed'): void => {
-  const c = w.situation.clear_conditions;
+  const c = { ...w.situation.clear_conditions, text: w.situation.clear_text };
   const z = c.zone;
   const inZone = u.pos.x >= z.x_min && u.pos.x <= z.x_max && u.pos.y >= z.y_min && u.pos.y <= z.y_max;
   const bodyOk = c.body === 'any' || body === 'open' || (c.body === 'semi' && body === 'semi');
+  const hint = c.body === 'semi' ? '位置は良い。半身（ボールとゴールの両方が見える向き）で受けよう' : '位置は良い。体を開いて（ボールとゴールの間を向いて）受けよう';
   if (inZone && bodyOk) {
     w.status = 'clear';
-    w.events.push({ tick: w.tick, kind: 'clear', text: 'クリア！ライン間で前を向いて受けた' });
+    w.events.push({ tick: w.tick, kind: 'clear', text: c.text ?? 'クリア！' });
   } else if (inZone) {
-    w.events.push({ tick: w.tick, kind: 'hint', text: '位置は良い。体を開いて（ボールとゴールの間を向いて）受けよう' });
+    w.events.push({ tick: w.tick, kind: 'hint', text: hint });
   }
 };
 

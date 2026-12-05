@@ -27,7 +27,7 @@
       #body.open { color: #7dff9a; } #body.semi { color: #ffe066; } #body.closed { color: #ff7a7a; }
       #mode:empty { display: none; }
       #mode { color: #ffe066; }
-      #toast { top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); text-align: center; font-size: 14px; max-width: 60vw; }
+      #toast { top: calc(max(8px, env(safe-area-inset-top)) + 40px); left: 50%; transform: translateX(-50%); text-align: center; font-size: 14px; max-width: 60vw; }
       #toast:empty { display: none; }
       #reticle { left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid rgba(255,255,255,0.85); border-radius: 50%; }
       body.top #reticle, body.top #target { display: none; }
@@ -44,9 +44,15 @@
       .small { position: fixed; top: max(8px, env(safe-area-inset-top)); padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.3); font-size: 12px; color: #fff; }
       #btnRetry { right: calc(max(10px, env(safe-area-inset-right)) + 124px); }
       #btnView { right: max(10px, env(safe-area-inset-right)); }
+      #btnMenu { right: calc(max(10px, env(safe-area-inset-right)) + 210px); }
+      #stages { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; margin: 8px 0; }
+      .stage { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.25); background: rgba(30,50,85,0.85); color: #fff; text-align: left; font-size: 14px; }
+      .stage small { opacity: 0.8; font-size: 11px; color: #ffd27a; }
+      .stage .done { font-size: 11px; color: #7dff9a; }
+      .stage:active { background: rgba(255,159,28,0.6); }
+      .panel { width: min(760px, 100%); }
 
       .overlay { position: fixed; inset: 0; display: grid; place-items: safe center; background: rgba(5,10,25,0.86); text-align: center; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left)); z-index: 20; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
-      #start { cursor: pointer; }
       .pc { display: inline; }
       @media (pointer: coarse) { .pc { display: none; } }
       @media (max-height: 500px) {
@@ -86,19 +92,26 @@
     <div id="btnMain" class="btn"><img id="btnMainIcon" src="./assets/icon_request.png" alt="" /><span id="btnMainLabel">要求</span></div>
     <button id="btnRetry" class="small">やり直し</button>
     <button id="btnView" class="small">俯瞰（開発用）</button>
+    <button id="btnMenu" class="small">問題</button>
 
     <div id="start" class="overlay">
       <div class="panel">
         <h1>PASS COURSE</h1>
-        <p id="startTitle"></p>
-        <p id="startGoal"></p>
-        <p class="how">
-          左側をドラッグ：移動（外まで倒すとダッシュ）<br />
-          右側をドラッグ：見回す（首振り）／右側を素早く左右にはじく：肩越しに後ろを確認<br />
-          「要求」：ボールを呼ぶ　ボールを持ったら照準の味方に「パス」
-          <span class="pc"><br />PC：WASD 移動、マウスドラッグ／Q・E 見回す、Z・C 肩越し確認、Space 要求、F パス、Shift ダッシュ</span>
-        </p>
-        <br /><button id="btnStart" class="cta">タップしてスタート</button>
+        <div id="stageList">
+          <p>問題を選んでください</p>
+          <div id="stages"></div>
+          <p class="how">
+            左側をドラッグ：移動（外まで倒すとダッシュ）<br />
+            右側をドラッグ：見回す（首振り）／右側を素早く左右にはじく：肩越しに後ろを確認<br />
+            「要求」：ボールを呼ぶ　ボールを持ったら照準の味方に「パス」
+            <span class="pc"><br />PC：WASD 移動、マウスドラッグ／Q・E 見回す、Z・C 肩越し確認、Space 要求、F パス、Shift ダッシュ</span>
+          </p>
+        </div>
+        <div id="stageInfo" hidden>
+          <p id="startTitle"></p>
+          <p id="startGoal"></p>
+          <button id="btnStart" class="cta">スタート</button><button id="btnBack" class="cta sub">戻る</button>
+        </div>
       </div>
     </div>
     <div id="result" class="overlay" hidden>
@@ -106,7 +119,7 @@
         <h2 id="resultTitle"></h2>
         <p id="resultText"></p>
         <p id="resultDetail"></p>
-        <button id="btnAgain" class="cta">もう一度</button><button id="btnReplay" class="cta sub">リプレイ（俯瞰）</button>
+        <button id="btnNext" class="cta">次の問題</button><button id="btnAgain" class="cta sub">もう一度</button><button id="btnReplay" class="cta sub">リプレイ（俯瞰）</button><button id="btnStages" class="cta sub">問題を選ぶ</button>
       </div>
     </div>
     <div id="portrait" class="overlay"><div class="panel"><h2>横向きにしてください</h2><p>このゲームはスマホを横に持って遊びます</p></div></div>
