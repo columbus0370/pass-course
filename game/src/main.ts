@@ -210,7 +210,9 @@ $('btnAgain').addEventListener('click', () => {
   setView('fp');
 });
 $('btnReplay').addEventListener('click', startReplay);
-$('btnStart').addEventListener('click', async () => {
+// The whole start screen is a tap target, so it works even if the button is off-screen.
+$('start').addEventListener('click', async () => {
+  if (started) return;
   started = true;
   $('start').hidden = true;
   // Best effort: fullscreen + landscape lock (works on Android Chrome; iOS Safari ignores it).
