@@ -1,0 +1,79 @@
+/**
+ * Tunable parameters. Values come from docs/requirements/02_game_design.md §7 (GD-P*)
+ * and 03_level_ai.md §5.5 (AI tier table). All are provisional.
+ */
+export const TICK_HZ = 50; // TECH: fixed 50Hz simulation
+export const DT = 1 / TICK_HZ;
+export const AI_EVERY_TICKS = 5; // AI decisions at 10Hz
+
+export const PITCH = { length: 105, width: 68 };
+export const GOAL = { x: 105, y: 34 };
+
+export const MOVE = {
+  walk: 2.0,
+  jog: 4.5,
+  sprint: 7.0,
+  accel: 7.0, // 0 -> sprint in ~1.0s (GD-P02)
+  bodyTurnRate: (360 * Math.PI) / 180, // rad/s (GD-072)
+};
+
+export const BALL = {
+  rollDecel: 2.5, // m/s^2 (GD-P12)
+  groundSpeedMin: 8,
+  groundSpeedMax: 25,
+  arriveSpeed: 7, // target arrival speed for auto-strength passes (GD-102)
+  controlRadius: 1.0, // receive radius (GD-022)
+  looseCaptureRadius: 0.9,
+  looseCaptureMaxSpeed: 5,
+  dribbleOffset: 0.6,
+};
+
+export const PASS = {
+  sigmaDeg: 1.5, // direction error base (GD-P13)
+  releaseTicks: 12, // 0.25s kick motion (GD-027)
+};
+
+export const CUT = {
+  reachRadius: 1.0,
+  defenderSpeed: 7.0,
+  k: 8.0, // sigmoid slope. GD-P15 says 4.0; 8.0 after prototype tuning (a defender 0.3s late cuts ~8%, not ~23%)
+  sampleDt: 0.05,
+};
+
+export type AiTier = 'easy' | 'normal' | 'hard';
+
+/** AI tier table (03_level_ai.md §5.5, PM ruling D-12). */
+export const TIERS: Record<AiTier, { reaction: number; speedMul: number; pressTrigger: number }> = {
+  easy: { reaction: 0.45, speedMul: 0.9, pressTrigger: 0.5 },
+  normal: { reaction: 0.3, speedMul: 1.0, pressTrigger: 0.8 },
+  hard: { reaction: 0.18, speedMul: 1.05, pressTrigger: 1.0 },
+};
+
+export const TACKLE = {
+  range: 1.2, // danger zone (GD-P18)
+  baseWin: 0.55, // (GD-P19)
+  intervalTicks: 40, // one attempt per 0.8s while in range
+};
+
+export const TRAP = {
+  okSpeed: 12,
+  okRate: 0.97,
+  hardSpeed: 18,
+  hardRate: 0.7,
+};
+
+export const SCAN = {
+  awayDeg: 60, // GD-051
+  dwellSec: 0.15,
+  returnSec: 1.0,
+  returnWithinDeg: 30,
+  seenHalfAngleDeg: 30, // "seen" = within ±30° of gaze for 0.15s (D-08)
+  fovHalfDeg: 45, // horizontal FOV 90° (UX-102)
+  ghostSec: 2.0, // memory of last-seen position (D-07)
+};
+
+export const REQUEST = {
+  cooldownTicks: 75, // 1.5s (GD-P08)
+  activeTicks: 75,
+  answerMinLane: 0.7, // D-20
+};

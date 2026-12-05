@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import p03 from '../src/situations/p03.json';
+import type { PlayerInput, Situation, World } from '../src/core/types';
+import { bodyClass, createWorld, player, step } from '../src/core/world';
+import { angleOf, dist, norm, sub, vec, type Vec } from '../src/core/vec';
+import { evaluateLane, groundPassSpeed } from '../src/core/model';
+import { TICK_HZ } from '../src/core/params';
+
+const situation = p03 as unknown as Situation;
+
+/**
+ * LV-404 ②: the model answer must actually clear the situation.
+ * Bot: run to the best receive position, keep the body open between the holder and the goal,
+ * check over the shoulder now and then, and ask for the ball.
+ */
+let botTarget: Vec | null = null;
+
+/** Best spot in the clear zone for the current holder's lane (what the hint/ideal position would show). */
+const bestSpot = (w: World): Vec => {
+  const z = situation.clear_conditions.zone;
+  const holder = w.units.find((u) => u.id === w.ball.owner);
+  const fallback = situation.answers!.best!.receive_pos!;
+  if (!holder || holder.isPlayer) return botTarget ?? fallback;
+  let best = fallback;
+  let bestLane = -1;
+  for (let x = z.x_min + 1; x <= z.x_max - 1; x += 1) {
+    for (let y = z.y_min + 1; y <= z.y_max - 1; y += 1) {
+      const p = vec(x, y);
+      const d = dist(holder.pos, p);
+      const lane = evaluateLane(w, holder.pos, p, groundPassSpeed(d), p).pLane - 0.01 * dist(p, player(w).pos);
+      if (lane > bestLane) {
+        bestLane = lane;
+        best = p;
+      }
+    }
+  }
+  return best;
+};
+
+const modelAnswerBot = (w: World): PlayerInput => {
+  const p = player(w);
+  if (!botTarget || w.tick % 25 === 0) botTarget = bestSpot(w);
+  const target = botTarget;
+  const toTarget = sub(target, p.pos);
+  const far = dist(p.pos, target) > 0.6;
+  const holder = w.units.find((u) => u.id === (w.ball.pass?.from ?? w.ball.owner)) ?? p;
+  // Open body: aim at the bisector of "toward the ball" and "toward goal" (GD-070).
+  const toBall = norm(sub(holder.pos, p.pos));
+  const open = angleOf(vec(toBall.x + 1, toBall.y));
+  const t = w.tick / TICK_HZ;
+  const shoulderCheck = !w.ball.pass && t % 2.5 > 2.1 && t % 2.5 < 2.4;
+  return {
+    move: far ? norm(toTarget) : vec(0, 0),
+    sprint: dist(p.pos, target) > 3,
+    gaze: shoulderCheck ? open + Math.PI * 0.6 : open,
+    request: dist(p.pos, target) < 2 && w.tick % 40 === 0,
+    passTo: null,
+  };
+};
+
+const play = (seed: number) => {
+  botTarget = null;
+  const w = createWorld({ ...situation, seed });
+  while (w.status === 'playing') step(w, modelAnswerBot(w));
+  return w;
+};
+
+describe('LV-P03 model answer', () => {
+  it('clears in most seeds (target: 80%+, LV-404)', () => {
+    let clears = 0;
+    const reasons: Record<string, number> = {};
+    const N = 40;
+    for (let i = 0; i < N; i++) {
+      const w = play(1000 + i);
+      if (w.status === 'clear') clears++;
+      else reasons[w.failReason ?? '?'] = (reasons[w.failReason ?? '?'] ?? 0) + 1;
+    }
+    console.log(`model answer clear rate ${clears}/${N}`, reasons);
+    expect(clears / N).toBeGreaterThanOrEqual(0.8);
+  });
+
+  it('receiving with the back to goal does not clear', () => {
+    expect(bodyClass(Math.PI, vec(62, 20), vec(44, 34))).not.toBe('open');
+  });
+});
