@@ -80,16 +80,18 @@ export const evaluateLane = (world: World, from: Vec, to: Vec, v0: number, recei
 export const leadPoint = (world: World, from: Vec, receiver: Unit): Vec => {
   const d = dist(from, receiver.pos);
   const t = groundTravelTime(groundPassSpeed(d), d);
-  const lead = Number.isFinite(t) ? Math.min(t, 1.5) : 0;
-  return clampInside(world, add(receiver.pos, scale(receiver.vel, lead)));
+  // The human player changes direction more often than the AI, so lead them less.
+  const maxLead = receiver.isPlayer ? 0.8 : 1.5;
+  const lead = Number.isFinite(t) ? Math.min(t, maxLead) : 0;
+  return clampInside(world, add(receiver.pos, scale(receiver.vel, lead)), 3);
 };
 
-/** Keep a point inside the situation area and at least 1.5m inside the real pitch lines. */
-export const clampInside = (world: World, p: Vec): Vec => {
+/** Keep a point inside the situation area and at least `margin` m inside the real pitch lines. */
+export const clampInside = (world: World, p: Vec, margin = 1.5): Vec => {
   const a = world.situation.pitch_area;
   return {
-    x: clamp(p.x, Math.max(a.x_min, 1.5), Math.min(a.x_max, PITCH.length - 1.5)),
-    y: clamp(p.y, Math.max(a.y_min, 1.5), Math.min(a.y_max, PITCH.width - 1.5)),
+    x: clamp(p.x, Math.max(a.x_min, margin), Math.min(a.x_max, PITCH.length - margin)),
+    y: clamp(p.y, Math.max(a.y_min, margin), Math.min(a.y_max, PITCH.width - margin)),
   };
 };
 

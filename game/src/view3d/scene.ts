@@ -160,13 +160,12 @@ export class FirstPersonView {
       this.scene.add(bar);
     }
 
-    const z = w.situation.clear_conditions.zone;
+    // Unit plane, scaled to the stage's clear zone in reset().
     this.zone = new THREE.Mesh(
-      new THREE.PlaneGeometry(z.x_max - z.x_min, z.y_max - z.y_min),
+      new THREE.PlaneGeometry(1, 1),
       new THREE.MeshBasicMaterial({ color: 0x50ff8c, transparent: true, opacity: 0.25, depthWrite: false }),
     );
     this.zone.rotation.x = -Math.PI / 2;
-    this.zone.position.copy(at((z.x_min + z.x_max) / 2, (z.y_min + z.y_max) / 2, 0.02));
     this.scene.add(this.zone);
 
     this.offside = new THREE.Mesh(
@@ -192,6 +191,9 @@ export class FirstPersonView {
 
   /** Rebuild the player meshes for a (new) world. */
   reset(w: World): void {
+    const z = w.situation.clear_conditions.zone;
+    this.zone.scale.set(z.x_max - z.x_min, z.y_max - z.y_min, 1);
+    this.zone.position.copy(at((z.x_min + z.x_max) / 2, (z.y_min + z.y_max) / 2, 0.02));
     for (const v of this.units.values()) this.scene.remove(v.group);
     this.units.clear();
     for (const u of w.units) {

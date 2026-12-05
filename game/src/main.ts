@@ -1,4 +1,4 @@
-import p03 from './situations/p03.json';
+import { SITUATIONS } from './situations';
 import { passOption } from './core/model';
 import { DT, TICK_HZ } from './core/params';
 import { validateSituation } from './core/situation';
@@ -10,9 +10,29 @@ import { bindButton, createTouchControls } from './ui/touch';
 import { fitCamera, liveBody, render as render2d, toWorld, type Camera, type Overlays } from './view2d/render';
 import { FirstPersonView } from './view3d/scene';
 
-const situation = p03 as unknown as Situation;
-const problems = validateSituation(situation);
-if (problems.length) console.error('situation errors', problems);
+for (const s of SITUATIONS) {
+  const problems = validateSituation(s);
+  if (problems.length) console.error(`situation errors in ${s.id}`, problems);
+}
+let stageIndex = 0;
+let situation: Situation = SITUATIONS[0];
+const CLEARED_KEY = 'pass-course.cleared';
+const loadCleared = (): Set<string> => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(CLEARED_KEY) ?? '[]') as string[]);
+  } catch {
+    return new Set();
+  }
+};
+const cleared = loadCleared();
+const markCleared = (id: string) => {
+  cleared.add(id);
+  try {
+    localStorage.setItem(CLEARED_KEY, JSON.stringify([...cleared]));
+  } catch {
+    /* private mode etc. */
+  }
+};
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -25,8 +45,8 @@ let replayIndex = 0;
 let recorded: PlayerInput[] = [];
 let recordedPitch: number[] = [];
 
-const startFacing = deg(situation.units.find((u) => u.id === situation.player_unit.unit_id)!.facing_deg);
-let yaw = startFacing;
+const startFacing = () => deg(situation.units.find((u) => u.id === situation.player_unit.unit_id)!.facing_deg);
+let yaw = startFacing();
 let pitch = deg(-8); // UX-105
 let shoulder: { dir: number; t: number } | null = null;
 let target: string | null = null;
@@ -140,7 +160,7 @@ const readInputFp = (): PlayerInput => {
   };
 };
 
-let gaze2d = startFacing;
+let gaze2d = startFacing();
 const readInputTop = (): PlayerInput => {
   const p = player(world);
   const mx = keyAxis(['d', 'arrowright'], ['a', 'arrowleft']);
@@ -173,7 +193,8 @@ const restart = () => {
   recordedPitch = [];
   replaying = false;
   replayIndex = 0;
-  yaw = startFacing;
+  yaw = startFacing();
+  gaze2d = yaw;
   pitch = deg(-8);
   shoulder = null;
   target = null;
@@ -210,14 +231,57 @@ $('btnAgain').addEventListener('click', () => {
   setView('fp');
 });
 $('btnReplay').addEventListener('click', startReplay);
-// The whole start screen is a tap target, so it works even if the button is off-screen.
-$('start').addEventListener('click', async () => {
+// ---- stage select ------------------------------------------------------------
+const ROLE_NAME: Record<string, string> = { CB: 'センターバック', SB: 'サイドバック', DM: 'ボランチ', IH: 'インサイドハーフ', WG: 'ウイング', CF: 'センターフォワード', GK: 'GK' };
+
+const renderStageList = () => {
+  $('stages').innerHTML = SITUATIONS.map((s, i) => {
+    const stars = '★'.repeat(s.difficulty ?? 1) + '☆'.repeat(Math.max(0, 5 - (s.difficulty ?? 1)));
+    const done = cleared.has(s.id) ? '<span class="done">✓ クリア済</span>' : '';
+    return `<button class="stage" data-i="${i}"><b>${s.title}</b><small>${ROLE_NAME[s.player_unit.role] ?? s.player_unit.role}　${stars}</small>${done}</button>`;
+  }).join('');
+};
+
+const showMenu = () => {
+  started = false;
+  $('result').hidden = true;
+  renderStageList();
+  $('stageInfo').hidden = true;
+  $('stageList').hidden = false;
+  $('start').hidden = false;
+};
+
+/** Load a stage and show its briefing (goal) before play. */
+const selectStage = (i: number) => {
+  stageIndex = i;
+  situation = SITUATIONS[i];
+  restart();
+  setView('fp');
+  $('startTitle').textContent = `${situation.id}　${situation.title}`;
+  $('startGoal').textContent = situation.goal_text;
+  $('stageList').hidden = true;
+  $('stageInfo').hidden = false;
+};
+
+$('stages').addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLElement>('.stage');
+  if (btn) selectStage(Number(btn.dataset.i));
+});
+$('btnBack').addEventListener('click', showMenu);
+$('btnMenu').addEventListener('click', showMenu);
+$('btnStages').addEventListener('click', showMenu);
+$('btnNext').addEventListener('click', () => {
+  showMenu();
+  selectStage((stageIndex + 1) % SITUATIONS.length);
+});
+
+$('btnStart').addEventListener('click', async () => {
   if (started) return;
   started = true;
   $('start').hidden = true;
   // Best effort: fullscreen + landscape lock (works on Android Chrome; iOS Safari ignores it).
   try {
-    if (matchMedia('(pointer: coarse)').matches && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+    if (matchMedia('(pointer: coarse)').matches && document.documentElement.requestFullscreen && !document.fullscreenElement) await document.documentElement.requestFullscreen();
     const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
     await o.lock?.('landscape');
   } catch {
@@ -266,6 +330,8 @@ const updateHud = (gaze: number) => {
 
   if (world.status !== 'playing' && $('result').hidden) {
     const ok = world.status === 'clear';
+    if (ok && !replaying) markCleared(situation.id);
+    $('btnNext').hidden = !ok;
     $('result').className = `overlay ${ok ? 'clear' : 'fail'}`;
     $('resultTitle').textContent = ok ? 'CLEAR' : 'FAILED';
     const last = world.events.filter((e) => e.kind === 'clear' || e.kind === 'fail').pop();
@@ -304,8 +370,7 @@ const frame = (now: number) => {
   requestAnimationFrame(frame);
 };
 
-$('startTitle').textContent = `${situation.id}　${situation.title}`;
-$('startGoal').textContent = situation.goal_text;
+showMenu();
 resize();
 requestAnimationFrame((t) => {
   last = t;

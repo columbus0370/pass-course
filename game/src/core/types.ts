@@ -30,6 +30,10 @@ export interface Situation {
   version: number;
   title: string;
   goal_text: string;
+  /** Message shown on clear. */
+  clear_text?: string;
+  /** 1-5 stars (LV list). */
+  difficulty?: number;
   seed: number;
   ai_tier: AiTier;
   pitch_area: Zone;

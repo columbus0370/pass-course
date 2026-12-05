@@ -1,0 +1,174 @@
+{
+ "schema_version": 2,
+ "id": "LV-P05",
+ "version": 1,
+ "title": "大外で幅を取るウイング",
+ "goal_text": "内側は混み合っている。タッチライン際の大外＝緑の枠まで開いて、前を向いてパスを受けよう",
+ "clear_text": "クリア！大外で幅を取って受けた",
+ "difficulty": 2,
+ "seed": 750553,
+ "ai_tier": "normal",
+ "pitch_area": {
+  "x_min": 40,
+  "x_max": 100,
+  "y_min": 0,
+  "y_max": 68
+ },
+ "rules": {
+  "offside": true,
+  "shoot_enabled": false
+ },
+ "player_unit": {
+  "unit_id": "A11",
+  "role": "WG"
+ },
+ "start_state": "off_ball",
+ "time_limit_sec": 30,
+ "units": [
+  {
+   "id": "A8",
+   "side": "ally",
+   "role": "IH",
+   "number": 8,
+   "pos": {
+    "x": 54,
+    "y": 16
+   },
+   "facing_deg": 0,
+   "ai_profile": "ally_pivot"
+  },
+  {
+   "id": "A6",
+   "side": "ally",
+   "role": "DM",
+   "number": 6,
+   "pos": {
+    "x": 46,
+    "y": 30
+   },
+   "facing_deg": 0,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A10",
+   "side": "ally",
+   "role": "IH",
+   "number": 10,
+   "pos": {
+    "x": 60,
+    "y": 48
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A9",
+   "side": "ally",
+   "role": "CF",
+   "number": 9,
+   "pos": {
+    "x": 80,
+    "y": 36
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A11",
+   "side": "ally",
+   "role": "WG",
+   "number": 11,
+   "pos": {
+    "x": 70,
+    "y": 18
+   },
+   "facing_deg": 200,
+   "ai_profile": "player"
+  },
+  {
+   "id": "E7",
+   "side": "enemy",
+   "role": "IH",
+   "number": 7,
+   "pos": {
+    "x": 60,
+    "y": 20
+   },
+   "facing_deg": 180,
+   "ai_profile": "fw_press"
+  },
+  {
+   "id": "E8",
+   "side": "enemy",
+   "role": "IH",
+   "number": 8,
+   "pos": {
+    "x": 64,
+    "y": 40
+   },
+   "facing_deg": 180,
+   "ai_profile": "mf_screen"
+  },
+  {
+   "id": "E2",
+   "side": "enemy",
+   "role": "SB",
+   "number": 2,
+   "pos": {
+    "x": 78,
+    "y": 14
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  },
+  {
+   "id": "E4",
+   "side": "enemy",
+   "role": "CB",
+   "number": 4,
+   "pos": {
+    "x": 80,
+    "y": 28
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  },
+  {
+   "id": "E5",
+   "side": "enemy",
+   "role": "CB",
+   "number": 5,
+   "pos": {
+    "x": 80,
+    "y": 42
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  }
+ ],
+ "ball": {
+  "owner": "A8",
+  "pos": {
+   "x": 54.6,
+   "y": 16
+  }
+ },
+ "clear_conditions": {
+  "type": "receive_in_zone",
+  "zone": {
+   "x_min": 62,
+   "x_max": 78,
+   "y_min": 3,
+   "y_max": 10
+  },
+  "body": "open"
+ },
+ "answers": {
+  "best": {
+   "receive_pos": {
+    "x": 70,
+    "y": 6
+   }
+  }
+ }
+}

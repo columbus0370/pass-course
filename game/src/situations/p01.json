@@ -1,0 +1,150 @@
+{
+ "schema_version": 2,
+ "id": "LV-P01",
+ "version": 1,
+ "title": "CBは横に広がれ",
+ "goal_text": "GKがボールを持っている。ペナルティエリアの角の外側＝緑の枠まで開いて、前を向いてパスを受けよう",
+ "clear_text": "クリア！幅を取って前を向いて受けた",
+ "difficulty": 2,
+ "seed": 310241,
+ "ai_tier": "normal",
+ "pitch_area": {
+  "x_min": 0,
+  "x_max": 50,
+  "y_min": 0,
+  "y_max": 68
+ },
+ "rules": {
+  "offside": true,
+  "shoot_enabled": false
+ },
+ "player_unit": {
+  "unit_id": "A5",
+  "role": "CB"
+ },
+ "start_state": "off_ball",
+ "time_limit_sec": 25,
+ "units": [
+  {
+   "id": "A1",
+   "side": "ally",
+   "role": "GK",
+   "number": 1,
+   "pos": {
+    "x": 5,
+    "y": 34
+   },
+   "facing_deg": 0,
+   "ai_profile": "ally_pivot"
+  },
+  {
+   "id": "A5",
+   "side": "ally",
+   "role": "CB",
+   "number": 5,
+   "pos": {
+    "x": 14,
+    "y": 28
+   },
+   "facing_deg": 150,
+   "ai_profile": "player"
+  },
+  {
+   "id": "A4",
+   "side": "ally",
+   "role": "CB",
+   "number": 4,
+   "pos": {
+    "x": 14,
+    "y": 42
+   },
+   "facing_deg": 0,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A6",
+   "side": "ally",
+   "role": "DM",
+   "number": 6,
+   "pos": {
+    "x": 30,
+    "y": 34
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A3",
+   "side": "ally",
+   "role": "SB",
+   "number": 3,
+   "pos": {
+    "x": 26,
+    "y": 62
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_width"
+  },
+  {
+   "id": "E9",
+   "side": "enemy",
+   "role": "CF",
+   "number": 9,
+   "pos": {
+    "x": 22,
+    "y": 30
+   },
+   "facing_deg": 180,
+   "ai_profile": "fw_press"
+  },
+  {
+   "id": "E10",
+   "side": "enemy",
+   "role": "CF",
+   "number": 10,
+   "pos": {
+    "x": 22,
+    "y": 40
+   },
+   "facing_deg": 180,
+   "ai_profile": "fw_press"
+  },
+  {
+   "id": "E8",
+   "side": "enemy",
+   "role": "IH",
+   "number": 8,
+   "pos": {
+    "x": 34,
+    "y": 30
+   },
+   "facing_deg": 180,
+   "ai_profile": "mf_screen"
+  }
+ ],
+ "ball": {
+  "owner": "A1",
+  "pos": {
+   "x": 5.6,
+   "y": 34
+  }
+ },
+ "clear_conditions": {
+  "type": "receive_in_zone",
+  "zone": {
+   "x_min": 6,
+   "x_max": 18,
+   "y_min": 3,
+   "y_max": 14
+  },
+  "body": "open"
+ },
+ "answers": {
+  "best": {
+   "receive_pos": {
+    "x": 12,
+    "y": 9
+   }
+  }
+ }
+}

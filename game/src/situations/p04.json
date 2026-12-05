@@ -1,0 +1,186 @@
+{
+ "schema_version": 2,
+ "id": "LV-P04",
+ "version": 1,
+ "title": "内側に入るSB",
+ "goal_text": "大外はウイングが使っている。サイドバックのあなたはハーフスペース＝緑の枠へ入り、前を向いて受けよう",
+ "clear_text": "クリア！内側に入って数的優位を作った",
+ "difficulty": 3,
+ "seed": 640929,
+ "ai_tier": "normal",
+ "pitch_area": {
+  "x_min": 30,
+  "x_max": 90,
+  "y_min": 0,
+  "y_max": 68
+ },
+ "rules": {
+  "offside": true,
+  "shoot_enabled": false
+ },
+ "player_unit": {
+  "unit_id": "A2",
+  "role": "SB"
+ },
+ "start_state": "off_ball",
+ "time_limit_sec": 30,
+ "units": [
+  {
+   "id": "A4",
+   "side": "ally",
+   "role": "CB",
+   "number": 4,
+   "pos": {
+    "x": 40,
+    "y": 24
+   },
+   "facing_deg": 0,
+   "ai_profile": "ally_pivot"
+  },
+  {
+   "id": "A5",
+   "side": "ally",
+   "role": "CB",
+   "number": 5,
+   "pos": {
+    "x": 40,
+    "y": 46
+   },
+   "facing_deg": 0,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A2",
+   "side": "ally",
+   "role": "SB",
+   "number": 2,
+   "pos": {
+    "x": 46,
+    "y": 5
+   },
+   "facing_deg": 120,
+   "ai_profile": "player"
+  },
+  {
+   "id": "A11",
+   "side": "ally",
+   "role": "WG",
+   "number": 11,
+   "pos": {
+    "x": 66,
+    "y": 3
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_width"
+  },
+  {
+   "id": "A8",
+   "side": "ally",
+   "role": "IH",
+   "number": 8,
+   "pos": {
+    "x": 56,
+    "y": 38
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A9",
+   "side": "ally",
+   "role": "CF",
+   "number": 9,
+   "pos": {
+    "x": 74,
+    "y": 36
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "E11",
+   "side": "enemy",
+   "role": "WG",
+   "number": 11,
+   "pos": {
+    "x": 50,
+    "y": 10
+   },
+   "facing_deg": 180,
+   "ai_profile": "fw_press"
+  },
+  {
+   "id": "E7",
+   "side": "enemy",
+   "role": "IH",
+   "number": 7,
+   "pos": {
+    "x": 60,
+    "y": 30
+   },
+   "facing_deg": 180,
+   "ai_profile": "mf_screen"
+  },
+  {
+   "id": "E8",
+   "side": "enemy",
+   "role": "IH",
+   "number": 8,
+   "pos": {
+    "x": 60,
+    "y": 44
+   },
+   "facing_deg": 180,
+   "ai_profile": "mf_screen"
+  },
+  {
+   "id": "E2",
+   "side": "enemy",
+   "role": "SB",
+   "number": 2,
+   "pos": {
+    "x": 74,
+    "y": 8
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  },
+  {
+   "id": "E4",
+   "side": "enemy",
+   "role": "CB",
+   "number": 4,
+   "pos": {
+    "x": 76,
+    "y": 28
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  }
+ ],
+ "ball": {
+  "owner": "A4",
+  "pos": {
+   "x": 40.6,
+   "y": 24
+  }
+ },
+ "clear_conditions": {
+  "type": "receive_in_zone",
+  "zone": {
+   "x_min": 50,
+   "x_max": 62,
+   "y_min": 13,
+   "y_max": 24
+  },
+  "body": "open"
+ },
+ "answers": {
+  "best": {
+   "receive_pos": {
+    "x": 56,
+    "y": 18
+   }
+  }
+ }
+}
