@@ -2,48 +2,106 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PASS COURSE – Step 1 練習場</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#0b1430" />
+    <link rel="icon" href="./assets/icon_eagle_eye.png" />
+    <link rel="apple-touch-icon" href="./assets/icon_eagle_eye.png" />
+    <title>PASS COURSE（試作）</title>
     <style>
-      * { box-sizing: border-box; }
-      html, body { margin: 0; height: 100%; background: #0f1a12; color: #eef3ee; font-family: system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif; }
-      #app { display: grid; grid-template-rows: auto 1fr auto; height: 100%; }
-      header { padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; background: #13241a; }
-      header h1 { font-size: 16px; margin: 0; }
-      #goal { font-size: 13px; opacity: 0.85; flex-basis: 100%; }
-      #stage { position: relative; min-height: 0; }
-      canvas { width: 100%; height: 100%; display: block; }
-      #stats { position: absolute; top: 10px; left: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; pointer-events: none; }
-      #stats div { background: rgba(0,0,0,0.55); padding: 4px 8px; border-radius: 6px; width: fit-content; }
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1430; color: #eef3ee; font-family: system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; }
+      #pitch { display: none; background: #0f1a12; }
+      body.top #pitch { display: block; }
+      body.top #fp { display: none; }
+
+      #touch { position: fixed; inset: 0; touch-action: none; }
+      #stick { position: fixed; width: 120px; height: 120px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.15); display: none; pointer-events: none; }
+      #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.55); }
+
+      .hud { position: fixed; pointer-events: none; font-size: 13px; }
+      .chip { background: rgba(0,0,0,0.5); padding: 3px 8px; border-radius: 6px; width: fit-content; margin-bottom: 4px; }
+      #stats { top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); }
       #body.open { color: #7dff9a; } #body.semi { color: #ffe066; } #body.closed { color: #ff7a7a; }
-      #mode { color: #ffe066; }
       #mode:empty { display: none; }
-      #log { position: absolute; right: 12px; bottom: 12px; font-size: 13px; background: rgba(0,0,0,0.55); padding: 6px 10px; border-radius: 6px; max-width: 46%; pointer-events: none; }
-      #result { position: absolute; inset: 0; margin: auto; width: min(460px, 90%); height: fit-content; padding: 18px 22px; border-radius: 12px; background: rgba(10,20,14,0.92); text-align: center; }
+      #mode { color: #ffe066; }
+      #toast { top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); text-align: center; font-size: 14px; max-width: 60vw; }
+      #toast:empty { display: none; }
+      #reticle { left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid rgba(255,255,255,0.85); border-radius: 50%; }
+      body.top #reticle, body.top #target { display: none; }
+      #target { left: 50%; top: calc(50% + 18px); transform: translateX(-50%); font-weight: bold; text-shadow: 0 1px 2px #000; }
+      #log { right: max(10px, env(safe-area-inset-right)); top: max(44px, env(safe-area-inset-top)); max-width: 38vw; font-size: 11px; opacity: 0.85; text-align: right; }
+      body.fp #log { display: none; }
+
+      .btn { position: fixed; border-radius: 50%; display: grid; place-items: center; background: rgba(10,20,40,0.55); border: 2px solid rgba(255,255,255,0.35); touch-action: none; }
+      .btn img { width: 62%; height: 62%; pointer-events: none; }
+      .btn.down { background: rgba(255,159,28,0.55); }
+      .btn span { position: absolute; bottom: -18px; font-size: 11px; text-shadow: 0 1px 2px #000; white-space: nowrap; pointer-events: none; }
+      #btnMain { width: 84px; height: 84px; right: calc(max(18px, env(safe-area-inset-right)) + 8px); bottom: 34px; }
+      #btnSprint { width: 60px; height: 60px; right: calc(max(18px, env(safe-area-inset-right)) + 108px); bottom: 22px; }
+      .small { position: fixed; top: max(8px, env(safe-area-inset-top)); padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.3); font-size: 12px; color: #fff; }
+      #btnRetry { right: calc(max(10px, env(safe-area-inset-right)) + 124px); }
+      #btnView { right: max(10px, env(safe-area-inset-right)); }
+
+      .overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(5,10,25,0.86); text-align: center; padding: 20px; z-index: 20; }
+      .overlay[hidden] { display: none; }
+      .panel { max-width: 560px; }
+      .panel h1 { margin: 0 0 6px; letter-spacing: 0.12em; }
+      .panel h2 { margin: 0 0 6px; letter-spacing: 0.1em; }
+      .panel p { margin: 6px 0; font-size: 14px; line-height: 1.6; }
+      .panel .how { font-size: 12px; opacity: 0.85; text-align: left; display: inline-block; }
+      .cta { display: inline-block; margin: 10px 6px 0; padding: 10px 22px; border-radius: 999px; background: #ff9f1c; color: #111; font-weight: bold; border: 0; font-size: 15px; }
+      .cta.sub { background: #2a3b55; color: #fff; }
       #result.clear h2 { color: #7dff9a; } #result.fail h2 { color: #ff7a7a; }
-      #result h2 { margin: 0 0 6px; letter-spacing: 0.1em; }
-      footer { padding: 8px 16px; font-size: 12px; background: #13241a; line-height: 1.7; }
-      kbd { background: #2a3b30; border-radius: 4px; padding: 0 5px; border: 1px solid #405244; }
+      #portrait { display: none; }
+      @media (orientation: portrait) and (pointer: coarse) {
+        #portrait { display: grid; z-index: 30; }
+      }
     </style>
   </head>
-  <body>
-    <div id="app">
-      <header>
-        <h1 id="title"></h1>
-        <span>Step 1：上から見た練習場（PC用）</span>
-        <div id="goal"></div>
-      </header>
-      <div id="stage">
-        <canvas id="pitch"></canvas>
-        <div id="stats"><div id="time"></div><div id="scans"></div><div id="body"></div><div id="mode"></div></div>
-        <div id="log"></div>
-        <div id="result" hidden></div>
+  <body class="fp">
+    <canvas id="fp"></canvas>
+    <canvas id="pitch"></canvas>
+    <div id="touch"></div>
+    <div id="stick"><div id="knob"></div></div>
+
+    <div id="stats" class="hud"><div id="time" class="chip"></div><div id="scans" class="chip"></div><div id="body" class="chip"></div><div id="mode" class="chip"></div></div>
+    <div id="toast" class="hud chip"></div>
+    <div id="reticle" class="hud"></div>
+    <div id="target" class="hud"></div>
+    <div id="log" class="hud"></div>
+
+    <div id="btnSprint" class="btn"><img src="./assets/icon_sprint.png" alt="" /><span>ダッシュ</span></div>
+    <div id="btnMain" class="btn"><img id="btnMainIcon" src="./assets/icon_request.png" alt="" /><span id="btnMainLabel">要求</span></div>
+    <button id="btnRetry" class="small">やり直し</button>
+    <button id="btnView" class="small">俯瞰（開発用）</button>
+
+    <div id="start" class="overlay">
+      <div class="panel">
+        <h1>PASS COURSE</h1>
+        <p id="startTitle"></p>
+        <p id="startGoal"></p>
+        <p class="how">
+          左側をドラッグ：移動（外まで倒すとダッシュ）<br />
+          右側をドラッグ：見回す（首振り）／右側を素早く左右にはじく：肩越しに後ろを確認<br />
+          「要求」：ボールを呼ぶ　ボールを持ったら照準の味方に「パス」<br />
+          PC：WASD 移動、マウスドラッグ／Q・E 見回す、Z・C 肩越し確認、Space 要求、F パス、Shift ダッシュ
+        </p>
+        <br /><button id="btnStart" class="cta">タップしてスタート</button>
       </div>
-      <footer>
-        <kbd>WASD</kbd>/<kbd>矢印</kbd> 移動　<kbd>Shift</kbd> ダッシュ　<b>マウスの方向</b> を見る（首振り・体の向き）　<kbd>Space</kbd> ボールを要求　保持中は <b>味方をクリック</b> でパス　<kbd>R</kbd> やり直し　<kbd>Esc</kbd> 一時停止<br />
-        表示切替：<kbd>L</kbd> レーンと3分割　<kbd>C</kbd> カバーシャドウ（敵の影）　<kbd>P</kbd> パス成功率　<kbd>V</kbd> 視野モード（見えている範囲だけ表示＝一人称の予行）
-      </footer>
     </div>
+    <div id="result" class="overlay" hidden>
+      <div class="panel">
+        <h2 id="resultTitle"></h2>
+        <p id="resultText"></p>
+        <p id="resultDetail"></p>
+        <button id="btnAgain" class="cta">もう一度</button><button id="btnReplay" class="cta sub">リプレイ（俯瞰）</button>
+      </div>
+    </div>
+    <div id="portrait" class="overlay"><div class="panel"><h2>横向きにしてください</h2><p>このゲームはスマホを横に持って遊びます</p></div></div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
