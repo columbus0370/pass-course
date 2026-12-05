@@ -1,0 +1,30 @@
+{
+  "schema_version": 2,
+  "id": "LV-P03",
+  "version": 1,
+  "title": "ハーフスペースのライン間",
+  "goal_text": "敵の中盤ラインの背後（ライン間）の左ハーフスペース＝緑の枠で、前を向ける体の向きでパスを受けよう",
+  "seed": 918273,
+  "ai_tier": "normal",
+  "pitch_area": { "x_min": 32, "x_max": 90, "y_min": 0, "y_max": 68 },
+  "rules": { "offside": true, "shoot_enabled": false },
+  "player_unit": { "unit_id": "A8", "role": "IH" },
+  "start_state": "off_ball",
+  "time_limit_sec": 30,
+  "units": [
+    { "id": "A6", "side": "ally", "role": "DM", "number": 6, "pos": { "x": 44.0, "y": 34.0 }, "facing_deg": 0, "ai_profile": "ally_pivot" },
+    { "id": "A8", "side": "ally", "role": "IH", "number": 8, "pos": { "x": 52.0, "y": 22.0 }, "facing_deg": 124, "ai_profile": "player" },
+    { "id": "A10", "side": "ally", "role": "IH", "number": 10, "pos": { "x": 53.0, "y": 47.0 }, "facing_deg": 200, "ai_profile": "ally_support" },
+    { "id": "A4", "side": "ally", "role": "CB", "number": 4, "pos": { "x": 38.0, "y": 25.0 }, "facing_deg": 0, "ai_profile": "ally_support" },
+    { "id": "A11", "side": "ally", "role": "WG", "number": 11, "pos": { "x": 64.0, "y": 5.0 }, "facing_deg": 180, "ai_profile": "ally_width" },
+    { "id": "A9", "side": "ally", "role": "CF", "number": 9, "pos": { "x": 68.0, "y": 36.0 }, "facing_deg": 180, "ai_profile": "ally_support" },
+    { "id": "E9", "side": "enemy", "role": "CF", "number": 9, "pos": { "x": 50.0, "y": 35.0 }, "facing_deg": 180, "ai_profile": "fw_press" },
+    { "id": "E7", "side": "enemy", "role": "IH", "number": 7, "pos": { "x": 50.0, "y": 26.0 }, "facing_deg": 180, "ai_profile": "mf_screen" },
+    { "id": "E8", "side": "enemy", "role": "IH", "number": 8, "pos": { "x": 51.0, "y": 42.0 }, "facing_deg": 180, "ai_profile": "mf_screen" },
+    { "id": "E4", "side": "enemy", "role": "CB", "number": 4, "pos": { "x": 69.0, "y": 27.0 }, "facing_deg": 180, "ai_profile": "df_line" },
+    { "id": "E5", "side": "enemy", "role": "CB", "number": 5, "pos": { "x": 69.0, "y": 41.0 }, "facing_deg": 180, "ai_profile": "df_line" }
+  ],
+  "ball": { "owner": "A6", "pos": { "x": 44.6, "y": 34.0 } },
+  "clear_conditions": { "type": "receive_in_zone", "zone": { "x_min": 58, "x_max": 68, "y_min": 13.84, "y_max": 24.84 }, "body": "open" },
+  "answers": { "best": { "receive_pos": { "x": 62.0, "y": 20.0 } } }
+}
