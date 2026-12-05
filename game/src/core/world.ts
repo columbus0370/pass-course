@@ -1,6 +1,6 @@
 import { runAi, startPass } from './ai';
 import { evaluateLane, groundPassSpeed, leadPoint } from './model';
-import { AI_EVERY_TICKS, BALL, DT, MOVE, PASS, REQUEST, SCAN, TACKLE, TICK_HZ, TRAP } from './params';
+import { AI_EVERY_TICKS, BALL, DT, MOVE, PASS, REQUEST, SCAN, TACKLE, TICK_HZ } from './params';
 import { createRng, nextFloat, nextGaussian } from './rng';
 import type { FailReason, PlayerInput, Situation, Unit, World } from './types';
 import { add, angleDiff, angleOf, clamp, deg, dist, fromAngle, len, norm, scale, sub, turnToward, vec, type Vec } from './vec';
@@ -44,6 +44,7 @@ export const createWorld = (s: Situation): World => {
     scan: { phase: 'idle', awayTicks: 0, sinceAwayTicks: 0, counted: false, total: 0, ticks: [] },
     seen,
     lastReceiveBody: null,
+    receivedOk: false,
   };
 };
 
@@ -110,7 +111,7 @@ const releasePass = (w: World, from: Unit, to: Unit): void => {
     w.situation.rules.offside && to.pos.x > 52.5 && to.pos.x > from.pos.x && to.pos.x > offsideLine(w);
   w.ball.owner = null;
   w.ball.vel = fromAngle(dir, v0);
-  w.ball.pass = { from: from.id, to: to.id, releaseTick: w.tick, cutter, cutPoint, pLane: lane.pLane, receiverOffside };
+  w.ball.pass = { from: from.id, to: to.id, releaseTick: w.tick, cutter, cutPoint, pLane: lane.pLane, receiverOffside, aim };
   from.touchLock = 20;
   w.holdTicks = 0;
   w.events.push({
@@ -131,6 +132,12 @@ const gainBall = (w: World, u: Unit): void => {
     fail(w, 'lost');
     return;
   }
+  // Step 2: the player's pass reached a teammate after a good first touch -> clear.
+  if (!u.isPlayer && pass && from?.isPlayer && w.receivedOk) {
+    w.status = 'clear';
+    w.events.push({ tick: w.tick, kind: 'clear', text: `${w.situation.clear_text ?? 'クリア！'}　${u.number}番へつないだ` });
+    return;
+  }
   if (u.isPlayer) {
     w.requestActive = 0;
     if (pass && pass.to === u.id && pass.receiverOffside) {
@@ -145,17 +152,20 @@ const gainBall = (w: World, u: Unit): void => {
   }
 };
 
+/** Step 1: receiving in the zone with the right body shape. Clearing needs a completed pass afterwards. */
 const checkClear = (w: World, u: Unit, body: 'open' | 'semi' | 'closed'): void => {
-  const c = { ...w.situation.clear_conditions, text: w.situation.clear_text };
+  const c = w.situation.clear_conditions;
   const z = c.zone;
   const inZone = u.pos.x >= z.x_min && u.pos.x <= z.x_max && u.pos.y >= z.y_min && u.pos.y <= z.y_max;
   const bodyOk = c.body === 'any' || body === 'open' || (c.body === 'semi' && body === 'semi');
-  const hint = c.body === 'semi' ? '位置は良い。半身（ボールとゴールの両方が見える向き）で受けよう' : '位置は良い。体を開いて（ボールとゴールの間を向いて）受けよう';
-  if (inZone && bodyOk) {
-    w.status = 'clear';
-    w.events.push({ tick: w.tick, kind: 'clear', text: c.text ?? 'クリア！' });
+  w.receivedOk = inZone && bodyOk;
+  if (w.receivedOk) {
+    w.events.push({ tick: w.tick, kind: 'hint', text: 'ナイストラップ！次は味方にパスをつなごう' });
   } else if (inZone) {
-    w.events.push({ tick: w.tick, kind: 'hint', text: hint });
+    const hint = c.body === 'semi' ? '位置は良い。半身（ボールとゴールの両方が見える向き）で受けよう' : '位置は良い。体を開いて（ボールとゴールの間を向いて）受けよう';
+    w.events.push({ tick: w.tick, kind: 'hint', text: `${hint}（一度戻して、もう一度）` });
+  } else {
+    w.events.push({ tick: w.tick, kind: 'hint', text: '緑の枠の中で受けよう（一度戻して、もう一度）' });
   }
 };
 
@@ -252,18 +262,9 @@ const updateBall = (w: World): void => {
   }
   if (pass) {
     const r = unit(w, pass.to);
-    if (r.touchLock === 0 && ballDist(b, r.pos) <= reach(r, BALL.controlRadius, BALL.playerControlRadius)) {
-      const s = len(b.vel);
-      const rate = s <= TRAP.okSpeed ? TRAP.okRate : s >= TRAP.hardSpeed ? TRAP.hardRate : TRAP.okRate - ((s - TRAP.okSpeed) / (TRAP.hardSpeed - TRAP.okSpeed)) * (TRAP.okRate - TRAP.hardRate);
-      if (nextFloat(w.rng) < rate) {
-        gainBall(w, r);
-      } else {
-        // Miscontrol: the ball pops away 2-5m (GD-106).
-        b.vel = fromAngle(nextFloat(w.rng) * Math.PI * 2, 3 + nextFloat(w.rng) * 2);
-        b.pass = null;
-        r.touchLock = 25;
-        w.events.push({ tick: w.tick, kind: 'trap', text: `${r.number}番がトラップミス` });
-      }
+    if (r.touchLock === 0 && ballDist(b, r.pos) <= reach(r, BALL.receiveRadius, BALL.playerControlRadius)) {
+      // No miscontrol: a ball that reaches the receiver is always controlled.
+      gainBall(w, r);
       return;
     }
   }

@@ -22,7 +22,8 @@ export const BALL = {
   groundSpeedMin: 8,
   groundSpeedMax: 25,
   arriveSpeed: 7, // target arrival speed for auto-strength passes (GD-102)
-  controlRadius: 1.0, // receive radius (GD-022)
+  controlRadius: 1.0, // reach for cutting / generic touches (GD-022)
+  receiveRadius: 2.0, // intended receiver of a pass takes a step to it (no miscontrol)
   looseCaptureRadius: 0.9,
   // The human player gets a wider reach so first-person receiving is not fiddly.
   playerControlRadius: 1.8,
@@ -56,13 +57,6 @@ export const TACKLE = {
   range: 1.2, // danger zone (GD-P18)
   baseWin: 0.55, // (GD-P19)
   intervalTicks: 40, // one attempt per 0.8s while in range
-};
-
-export const TRAP = {
-  okSpeed: 12,
-  okRate: 0.97,
-  hardSpeed: 18,
-  hardRate: 0.7,
 };
 
 export const SCAN = {

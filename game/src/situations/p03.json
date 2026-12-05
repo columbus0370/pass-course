@@ -3,7 +3,7 @@
  "id": "LV-P03",
  "version": 1,
  "title": "ハーフスペースのライン間",
- "goal_text": "敵の中盤ラインの背後（ライン間）の左ハーフスペース＝緑の枠で、前を向ける体の向きでパスを受けよう",
+ "goal_text": "敵の中盤ラインの背後（ライン間）の左ハーフスペース＝緑の枠で、前を向ける体の向きでパスを受けよう。受けたら、味方にパスをつなげばクリア",
  "seed": 918273,
  "ai_tier": "normal",
  "pitch_area": {
@@ -21,7 +21,7 @@
   "role": "IH"
  },
  "start_state": "off_ball",
- "time_limit_sec": 30,
+ "time_limit_sec": 40,
  "units": [
   {
    "id": "A6",

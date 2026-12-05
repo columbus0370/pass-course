@@ -3,7 +3,7 @@
  "id": "LV-P02",
  "version": 1,
  "title": "2トップの背後で受けるボランチ",
- "goal_text": "相手の2トップが前にいる。2トップの背後＝緑の枠に入り、半身でパスを受けよう",
+ "goal_text": "相手の2トップが前にいる。2トップの背後＝緑の枠に入り、半身でパスを受けよう。受けたら、味方にパスをつなげばクリア",
  "clear_text": "クリア！プレスの背後で受けた",
  "difficulty": 2,
  "seed": 520117,
@@ -23,7 +23,7 @@
   "role": "DM"
  },
  "start_state": "off_ball",
- "time_limit_sec": 30,
+ "time_limit_sec": 40,
  "units": [
   {
    "id": "A4",

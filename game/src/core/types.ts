@@ -76,6 +76,8 @@ export interface PassInfo {
   /** Enemy chosen (by seeded roll) to cut this pass, or null if the pass gets through. */
   cutter: string | null;
   cutPoint: Vec | null;
+  /** Where the passer aimed (lead point). */
+  aim?: Vec;
   /** Lane success probability at release, for logging/evaluation. */
   pLane: number;
   /** Offside status of the receiver at release (GD-080). */
@@ -135,4 +137,6 @@ export interface World {
   seen: Record<string, { dwell: number; lastSeenTick: number; lastVisibleTick: number; lastVisiblePos: Vec }>;
   /** Body orientation class at the moment the player last received the ball. */
   lastReceiveBody: 'open' | 'semi' | 'closed' | null;
+  /** Step 1 done: the player received the ball in the zone with the required body shape. Step 2 is a completed pass. */
+  receivedOk: boolean;
 }
