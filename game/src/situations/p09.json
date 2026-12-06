@@ -1,0 +1,175 @@
+{
+ "schema_version": 2,
+ "id": "LV-P09",
+ "version": 1,
+ "title": "ボックス手前で受けるCF",
+ "goal_text": "CBの背中側に隠れていても届かない。ボックス手前＝緑の枠へ顔を出して、半身でパスを受けよう。受けたら素早くシュートを決めればクリア",
+ "clear_text": "クリア！ボックス手前で受けて、素早く決めた",
+ "difficulty": 4,
+ "seed": 990633,
+ "ai_tier": "normal",
+ "pitch_area": {
+  "x_min": 40,
+  "x_max": 105,
+  "y_min": 0,
+  "y_max": 68
+ },
+ "rules": {
+  "offside": true,
+  "shoot_enabled": true
+ },
+ "player_unit": {
+  "unit_id": "A9",
+  "role": "CF"
+ },
+ "start_state": "off_ball",
+ "time_limit_sec": 35,
+ "units": [
+  {
+   "id": "A11",
+   "side": "ally",
+   "role": "WG",
+   "number": 11,
+   "pos": {
+    "x": 78,
+    "y": 58
+   },
+   "facing_deg": 0,
+   "ai_profile": "ally_pivot"
+  },
+  {
+   "id": "A8",
+   "side": "ally",
+   "role": "IH",
+   "number": 8,
+   "pos": {
+    "x": 72,
+    "y": 26
+   },
+   "facing_deg": 0,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A10",
+   "side": "ally",
+   "role": "IH",
+   "number": 10,
+   "pos": {
+    "x": 76,
+    "y": 44
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A6",
+   "side": "ally",
+   "role": "DM",
+   "number": 6,
+   "pos": {
+    "x": 60,
+    "y": 34
+   },
+   "facing_deg": 0,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A9",
+   "side": "ally",
+   "role": "CF",
+   "number": 9,
+   "pos": {
+    "x": 86,
+    "y": 46
+   },
+   "facing_deg": 200,
+   "ai_profile": "player"
+  },
+  {
+   "id": "E9",
+   "side": "enemy",
+   "role": "CF",
+   "number": 9,
+   "pos": {
+    "x": 70,
+    "y": 34
+   },
+   "facing_deg": 180,
+   "ai_profile": "fw_press"
+  },
+  {
+   "id": "E6",
+   "side": "enemy",
+   "role": "DM",
+   "number": 6,
+   "pos": {
+    "x": 84,
+    "y": 40
+   },
+   "facing_deg": 180,
+   "ai_profile": "mf_screen"
+  },
+  {
+   "id": "E3",
+   "side": "enemy",
+   "role": "SB",
+   "number": 3,
+   "pos": {
+    "x": 90,
+    "y": 50
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  },
+  {
+   "id": "E4",
+   "side": "enemy",
+   "role": "CB",
+   "number": 4,
+   "pos": {
+    "x": 95,
+    "y": 29
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  },
+  {
+   "id": "E5",
+   "side": "enemy",
+   "role": "CB",
+   "number": 5,
+   "pos": {
+    "x": 95,
+    "y": 39
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  }
+ ],
+ "ball": {
+  "owner": "A11",
+  "pos": {
+   "x": 78.6,
+   "y": 58
+  }
+ },
+ "clear_conditions": {
+  "type": "receive_in_zone",
+  "zone": {
+   "x_min": 89,
+   "x_max": 94,
+   "y_min": 27,
+   "y_max": 41
+  },
+  "body": "semi",
+  "then": "goal"
+ },
+ "answers": {
+  "best": {
+   "receive_pos": {
+    "x": 92,
+    "y": 34
+   }
+  }
+ }
+}
