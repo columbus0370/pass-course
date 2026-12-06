@@ -3,7 +3,7 @@
  "id": "LV-P01",
  "version": 1,
  "title": "CBは横に広がれ",
- "goal_text": "GKがボールを持っている。ペナルティエリアの角の外側＝緑の枠まで開いて、前を向いてパスを受けよう",
+ "goal_text": "GKがボールを持っている。ペナルティエリアの角の外側＝緑の枠まで開いて、前を向いてパスを受けよう。受けたら、味方にパスをつなげばクリア",
  "clear_text": "クリア！幅を取って前を向いて受けた",
  "difficulty": 2,
  "seed": 310241,
@@ -23,7 +23,7 @@
   "role": "CB"
  },
  "start_state": "off_ball",
- "time_limit_sec": 25,
+ "time_limit_sec": 35,
  "units": [
   {
    "id": "A1",

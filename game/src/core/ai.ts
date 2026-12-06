@@ -5,7 +5,8 @@ import { add, dist, len, norm, scale, sub, vec, type Vec } from './vec';
 
 const unitById = (w: World, id: string | null): Unit | undefined => (id ? w.units.find((u) => u.id === id) : undefined);
 
-const clampToArea = (w: World, p: Vec): Vec => clampInside(w, p);
+// AI positions stay 3m inside the lines, so passes to them never have to be played toward the touchline.
+const clampToArea = (w: World, p: Vec): Vec => clampInside(w, p, 3);
 
 /** Block shift: the whole unit slides with the ball (simplified zonal defending / support shape). */
 const shiftedHome = (w: World, u: Unit, xFactor: number, yFactor: number): Vec => {
@@ -106,12 +107,17 @@ const supportSpot = (w: World, holder: Unit, u: Unit): Vec => {
   return best;
 };
 
-/** Step onto the ball's path: the nearest point of the rolling line ahead of the ball. */
+/**
+ * Step onto the ball's path. Aim for the point of the rolling line nearest to where the pass was aimed
+ * (the receiver was meant to be there), not just nearest to the receiver, so momentum does not carry
+ * them past the line.
+ */
 const interceptPoint = (w: World, u: Unit): Vec => {
   const b = w.ball.pos;
   if (len(w.ball.vel) < 0.3) return b;
   const dir = norm(w.ball.vel);
-  const rel = sub(u.pos, b);
+  const ref = w.ball.pass?.aim && dist(u.pos, b) > 3 ? w.ball.pass.aim : u.pos;
+  const rel = sub(ref, b);
   const along = rel.x * dir.x + rel.y * dir.y;
   return clampInside(w, along <= 0 ? b : add(b, scale(dir, along)));
 };

@@ -301,7 +301,7 @@ const updateHud = (gaze: number) => {
   const holding = world.ball.owner === world.playerId;
   $('body').textContent = body ? `体の向き：${BODY_TEXT[body]}` : 'ボール保持中';
   $('body').className = `chip ${body ?? ''}`;
-  $('mode').textContent = replaying ? '▶ リプレイ中' : '';
+  $('mode').textContent = replaying ? '▶ リプレイ中' : world.receivedOk && holding ? 'STEP 2：味方にパスをつなごう' : 'STEP 1：緑の枠で受けよう';
 
   ($('btnMainIcon') as HTMLImageElement).src = holding ? './assets/icon_pass.png' : './assets/icon_request.png';
   $('btnMainLabel').textContent = holding ? 'パス' : '要求';

@@ -3,7 +3,7 @@ import { SITUATIONS } from '../src/situations';
 import type { PlayerInput, Situation, World } from '../src/core/types';
 import { bodyClass, createWorld, player, step } from '../src/core/world';
 import { add, angleOf, dist, len, norm, scale, sub, vec, type Vec } from '../src/core/vec';
-import { evaluateLane, groundPassSpeed } from '../src/core/model';
+import { evaluateLane, groundPassSpeed, passOption } from '../src/core/model';
 import { TICK_HZ } from '../src/core/params';
 
 export let situation: Situation = SITUATIONS[0];
@@ -37,8 +37,28 @@ const bestSpot = (w: World): Vec => {
   return best;
 };
 
+/** Step 2: pass to the teammate with the safest lane. */
+const bestPassTarget = (w: World): string | null => {
+  const p = player(w);
+  let best: string | null = null;
+  let bestLane = -1;
+  for (const u of w.units) {
+    if (u.side !== 'ally' || u.isPlayer) continue;
+    const lane = passOption(w, p, u).lane.pLane;
+    if (lane > bestLane) {
+      bestLane = lane;
+      best = u.id;
+    }
+  }
+  return best;
+};
+
 export const modelAnswerBot = (w: World): PlayerInput => {
   const p = player(w);
+  if (w.ball.owner === p.id) {
+    // Take a short moment (0.3s) after the first touch, then pass.
+    return { move: vec(0, 0), sprint: false, gaze: p.facing, request: false, passTo: w.holdTicks > 15 ? bestPassTarget(w) : null };
+  }
   if (!botTarget || w.tick % 25 === 0) botTarget = bestSpot(w);
   let target = botTarget;
   // A pass is on its way: step onto its line, like a human would.
