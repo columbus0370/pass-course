@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SITUATIONS } from '../src/situations';
 import type { PlayerInput, Situation, World } from '../src/core/types';
-import { bodyClass, createWorld, player, step } from '../src/core/world';
-import { add, angleOf, dist, len, norm, scale, sub, vec, type Vec } from '../src/core/vec';
+import { bodyClass, createWorld, offsideLine, player, step } from '../src/core/world';
+import { add, angleOf, clamp, dist, len, norm, scale, sub, vec, type Vec } from '../src/core/vec';
 import { evaluateLane, groundPassSpeed, passOption } from '../src/core/model';
 import { TICK_HZ } from '../src/core/params';
 
@@ -56,19 +56,67 @@ const bestPassTarget = (w: World): string | null => {
 export const modelAnswerBot = (w: World): PlayerInput => {
   const p = player(w);
   if (w.ball.owner === p.id) {
+    // Goal-type stages (CF): dribble toward goal and shoot once in range.
+    if (situation.clear_conditions.then === 'goal') {
+      const goal = vec(105, 34);
+      const dGoal = dist(p.pos, goal);
+      const nearestEnemy = Math.min(...w.units.filter((e) => e.side === 'enemy').map((e) => dist(e.pos, p.pos)));
+      const shootNow = w.receivedOk && (dGoal <= 19 || (dGoal <= 25 && nearestEnemy < 2.2));
+      const toGoal = angleOf(sub(goal, p.pos));
+      if (shootNow) return { move: vec(0, 0), sprint: false, gaze: toGoal, request: false, passTo: null, shoot: true };
+      return { move: norm(sub(goal, p.pos)), sprint: true, gaze: toGoal, request: false, passTo: null, shoot: false };
+    }
     // Take a short moment (0.3s) after the first touch, then pass.
-    return { move: vec(0, 0), sprint: false, gaze: p.facing, request: false, passTo: w.holdTicks > 15 ? bestPassTarget(w) : null };
+    return { move: vec(0, 0), sprint: false, gaze: p.facing, request: false, passTo: w.holdTicks > 15 ? bestPassTarget(w) : null, shoot: false };
   }
   if (!botTarget || w.tick % 25 === 0) botTarget = bestSpot(w);
   let target = botTarget;
+  // Stay onside until the pass is actually released (through-ball stages put the zone beyond the line).
+  if (situation.rules.offside && !w.ball.pass) {
+    const line = offsideLine(w);
+    if (target.x > line - 0.3) target = vec(line - 0.3, target.y);
+  }
   // A pass is on its way: step onto its line, like a human would.
   if (w.ball.pass?.to === p.id && len(w.ball.vel) > 0.3) {
     const dir = norm(w.ball.vel);
-    const rel = sub(p.pos, w.ball.pos);
-    const along = Math.max(0, rel.x * dir.x + rel.y * dir.y);
-    const meet = add(w.ball.pos, scale(dir, along));
     const z = situation.clear_conditions.zone;
-    if (meet.x > z.x_min && meet.x < z.x_max && meet.y > z.y_min && meet.y < z.y_max) target = meet;
+    // Meet the ball where its line crosses the zone, at the crossing point nearest to me,
+    // so the receive both connects and counts.
+    const rel = sub(p.pos, w.ball.pos);
+    const tPlayer = Math.max(0, rel.x * dir.x + rel.y * dir.y);
+    let t0 = 0;
+    let t1 = Infinity;
+    for (const [c0, d, lo, hi] of [
+      [w.ball.pos.x, dir.x, z.x_min + 0.3, z.x_max - 0.3],
+      [w.ball.pos.y, dir.y, z.y_min + 0.3, z.y_max - 0.3],
+    ] as const) {
+      if (Math.abs(d) < 1e-9) {
+        if (c0 < lo || c0 > hi) {
+          t0 = 1;
+          t1 = 0;
+          break;
+        }
+        continue;
+      }
+      let ta = (lo - c0) / d;
+      let tb = (hi - c0) / d;
+      if (ta > tb) [ta, tb] = [tb, ta];
+      t0 = Math.max(t0, ta);
+      t1 = Math.min(t1, tb);
+    }
+    if (t0 <= t1) {
+      target = add(w.ball.pos, scale(dir, clamp(tPlayer, t0, t1)));
+    } else {
+      // The line misses the zone: step to the zone edge if it passes close, else just meet the ball.
+      const center = vec((z.x_min + z.x_max) / 2, (z.y_min + z.y_max) / 2);
+      const relC = sub(center, w.ball.pos);
+      const alongC = Math.max(0, relC.x * dir.x + relC.y * dir.y);
+      const onLine = add(w.ball.pos, scale(dir, alongC));
+      const inZone = vec(clamp(onLine.x, z.x_min + 0.3, z.x_max - 0.3), clamp(onLine.y, z.y_min + 0.3, z.y_max - 0.3));
+      const meet = add(w.ball.pos, scale(dir, tPlayer));
+      if (dist(inZone, onLine) < 1.2) target = inZone;
+      else if (meet.x > z.x_min && meet.x < z.x_max && meet.y > z.y_min && meet.y < z.y_max) target = meet;
+    }
   }
   const toTarget = sub(target, p.pos);
   const far = dist(p.pos, target) > 0.6;
@@ -84,6 +132,7 @@ export const modelAnswerBot = (w: World): PlayerInput => {
     gaze: shoulderCheck ? open + Math.PI * 0.6 : open,
     request: dist(p.pos, target) < 2 && w.tick % 40 === 0,
     passTo: null,
+    shoot: false,
   };
 };
 
