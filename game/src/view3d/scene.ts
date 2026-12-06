@@ -13,6 +13,13 @@ interface UnitView {
   group: THREE.Group;
   model: PlayerModel;
   phase: number;
+  prevFacing: number;
+  turnRate: number;
+  prevOwner: string | null;
+  prevPassTo: string | null;
+  kickStart: number;
+  trapStart: number;
+  seedOffset: number;
 }
 
 const pitchLinesTexture = (): THREE.CanvasTexture => {
@@ -77,7 +84,18 @@ const makeUnit = (u: Unit): UnitView => {
   const num = numberSprite(u.number, u.side === 'ally' ? '#2456c8' : '#d8362a');
   num.position.y = 2.12;
   model.group.add(num);
-  return { group: model.group, model, phase: 0 };
+  return {
+    group: model.group,
+    model,
+    phase: 0,
+    prevFacing: u.facing,
+    turnRate: 0,
+    prevOwner: null,
+    prevPassTo: null,
+    kickStart: -1,
+    trapStart: -1,
+    seedOffset: (u.number * 1.37) % (Math.PI * 2),
+  };
 };
 
 export class FirstPersonView {
@@ -210,18 +228,62 @@ export class FirstPersonView {
     const now = performance.now();
     const dt = Math.min((now - this.lastTime) / 1000, 0.1);
     this.lastTime = now;
+    const tSec = now / 1000;
     for (const u of w.units) {
       const v = this.units.get(u.id);
       if (!v) continue;
       v.group.position.copy(at(u.pos.x, u.pos.y));
       // Sim facing angle a -> rotation about +Y. three's +X rotated by -a around Y points to (cos a, 0, sin a).
       v.group.rotation.y = -u.facing;
-      // setPose writes the run-cycle lean to rotation.z of the same group; with the
-      // default XYZ euler order that lean is applied in the model's local frame
-      // before the Y facing rotation, so it always pitches the player forward.
       const speed = Math.hypot(u.vel.x, u.vel.y);
       v.phase += speed * dt * 4.4; // ~2.9 m per full run cycle
-      v.model.setPose(speed, v.phase, now / 1000);
+
+      // Turn banking: lean into facing changes (smoothed).
+      let dFacing = u.facing - v.prevFacing;
+      while (dFacing > Math.PI) dFacing -= Math.PI * 2;
+      while (dFacing < -Math.PI) dFacing += Math.PI * 2;
+      v.prevFacing = u.facing;
+      if (dt > 0) v.turnRate += (dFacing / dt - v.turnRate) * 0.25;
+      const bank = THREE.MathUtils.clamp(v.turnRate * 0.045, -0.2, 0.2);
+
+      // --- NPC action motions, derived from the ball state
+      const b = w.ball;
+      // Kick release: this unit owned the ball last frame and its pass is now flying.
+      if (v.prevOwner === u.id && b.pass && b.pass.from === u.id && b.owner !== u.id) v.kickStart = tSec;
+      // Trap: this unit just gained the ball it was passed.
+      if (v.prevOwner !== u.id && b.owner === u.id && v.prevPassTo === u.id) v.trapStart = tSec;
+
+      let action: 'none' | 'windup' | 'kick' | 'receive' = 'none';
+      let actionT = 0;
+      let dip = 0;
+      if (v.kickStart >= 0 && tSec - v.kickStart < 0.34) {
+        action = 'kick';
+        actionT = (tSec - v.kickStart) / 0.34;
+      } else if (b.owner === u.id && b.pendingPass) {
+        action = 'windup';
+        actionT = 1 - THREE.MathUtils.clamp(b.kickWindup / 12, 0, 1);
+      } else if (v.trapStart >= 0 && tSec - v.trapStart < 0.28) {
+        const k = (tSec - v.trapStart) / 0.28;
+        action = 'receive';
+        actionT = 1 - k;
+        dip = Math.sin(k * Math.PI);
+      } else if (b.pass && b.pass.to === u.id) {
+        const dist = Math.hypot(b.pos.x - u.pos.x, b.pos.y - u.pos.y);
+        if (dist < 3) {
+          action = 'receive';
+          actionT = THREE.MathUtils.clamp(1 - dist / 3, 0, 1);
+        }
+      }
+
+      // Head: scan around while waiting, glance around on the ball, look down for actions.
+      let headYaw = Math.sin(tSec * 0.45 + v.seedOffset) * 0.18;
+      if (action !== 'none') headYaw = 0;
+      else if (b.owner === u.id) headYaw = Math.sin(tSec * 1.1 + v.seedOffset) * 0.3;
+      else if (speed < 1.2) headYaw = Math.sin(tSec * 0.75 + v.seedOffset) * 0.55;
+
+      v.model.setPose({ speed, phase: v.phase, time: tSec, bank, headYaw, headPitch: 0, action, actionT, dip });
+      v.prevOwner = b.owner;
+      v.prevPassTo = b.pass ? b.pass.to : null;
     }
     const ballPos = at(w.ball.pos.x, w.ball.pos.y, BALL_RADIUS);
     this.ball.roll(ballPos.x - this.lastBallPos.x, ballPos.z - this.lastBallPos.z);
