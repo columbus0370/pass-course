@@ -1,0 +1,199 @@
+{
+ "schema_version": 2,
+ "id": "LV-P08",
+ "version": 1,
+ "title": "バイタルエリアからミドル",
+ "goal_text": "ゴール前のスペース＝緑の枠で、半身でパスを受けよう。受けたら前を向いて運び、ミドルシュートを決めればクリア",
+ "clear_text": "クリア！バイタルエリアで受けて、ミドルを決めた",
+ "difficulty": 3,
+ "seed": 880522,
+ "ai_tier": "normal",
+ "pitch_area": {
+  "x_min": 40,
+  "x_max": 105,
+  "y_min": 0,
+  "y_max": 68
+ },
+ "rules": {
+  "offside": true,
+  "shoot_enabled": true
+ },
+ "player_unit": {
+  "unit_id": "A10",
+  "role": "IH"
+ },
+ "start_state": "off_ball",
+ "time_limit_sec": 40,
+ "units": [
+  {
+   "id": "A6",
+   "side": "ally",
+   "role": "DM",
+   "number": 6,
+   "pos": {
+    "x": 50,
+    "y": 28
+   },
+   "facing_deg": 0,
+   "ai_profile": "ally_pivot"
+  },
+  {
+   "id": "A8",
+   "side": "ally",
+   "role": "IH",
+   "number": 8,
+   "pos": {
+    "x": 58,
+    "y": 20
+   },
+   "facing_deg": 0,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A9",
+   "side": "ally",
+   "role": "CF",
+   "number": 9,
+   "pos": {
+    "x": 80,
+    "y": 36
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A7",
+   "side": "ally",
+   "role": "WG",
+   "number": 7,
+   "pos": {
+    "x": 74,
+    "y": 8
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_width"
+  },
+  {
+   "id": "A11",
+   "side": "ally",
+   "role": "WG",
+   "number": 11,
+   "pos": {
+    "x": 74,
+    "y": 60
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_width"
+  },
+  {
+   "id": "A10",
+   "side": "ally",
+   "role": "IH",
+   "number": 10,
+   "pos": {
+    "x": 66,
+    "y": 44
+   },
+   "facing_deg": 180,
+   "ai_profile": "player"
+  },
+  {
+   "id": "E8",
+   "side": "enemy",
+   "role": "DM",
+   "number": 8,
+   "pos": {
+    "x": 68,
+    "y": 24
+   },
+   "facing_deg": 180,
+   "ai_profile": "mf_screen"
+  },
+  {
+   "id": "E9",
+   "side": "enemy",
+   "role": "CF",
+   "number": 9,
+   "pos": {
+    "x": 62,
+    "y": 44
+   },
+   "facing_deg": 180,
+   "ai_profile": "fw_press"
+  },
+  {
+   "id": "E2",
+   "side": "enemy",
+   "role": "SB",
+   "number": 2,
+   "pos": {
+    "x": 84,
+    "y": 12
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  },
+  {
+   "id": "E4",
+   "side": "enemy",
+   "role": "CB",
+   "number": 4,
+   "pos": {
+    "x": 88,
+    "y": 29
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  },
+  {
+   "id": "E5",
+   "side": "enemy",
+   "role": "CB",
+   "number": 5,
+   "pos": {
+    "x": 88,
+    "y": 39
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  },
+  {
+   "id": "E3",
+   "side": "enemy",
+   "role": "SB",
+   "number": 3,
+   "pos": {
+    "x": 84,
+    "y": 56
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  }
+ ],
+ "ball": {
+  "owner": "A6",
+  "pos": {
+   "x": 50.6,
+   "y": 28
+  }
+ },
+ "clear_conditions": {
+  "type": "receive_in_zone",
+  "zone": {
+   "x_min": 80,
+   "x_max": 88,
+   "y_min": 27,
+   "y_max": 41
+  },
+  "body": "semi",
+  "then": "goal"
+ },
+ "answers": {
+  "best": {
+   "receive_pos": {
+    "x": 84,
+    "y": 34
+   }
+  }
+ }
+}
