@@ -91,11 +91,35 @@ const lambert = (color: number): THREE.MeshLambertMaterial => new THREE.MeshLamb
 
 const capsule = (r: number, len: number, mat: THREE.Material): THREE.Mesh => new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), mat);
 
+export type PoseAction = 'none' | 'windup' | 'kick' | 'receive';
+
+export interface PoseState {
+  /** Sim speed (m/s). Drives the walk/run gait blend. */
+  speed: number;
+  /** Run-cycle phase (radians), advanced by the caller with distance. */
+  phase: number;
+  /** Seconds, for idle breathing and other time-based details. */
+  time: number;
+  /** Body roll into a turn (radians, local X axis). */
+  bank: number;
+  /** Head yaw relative to the body (radians) — scanning, looking around. */
+  headYaw: number;
+  /** Head pitch (radians, negative looks down at the ball). */
+  headPitch: number;
+  action: PoseAction;
+  /** Action progress 0..1. For 'receive' during an incoming pass it is proximity. */
+  actionT: number;
+  /** 0..1 cushion dip right after trapping the ball. */
+  dip: number;
+}
+
 export interface PlayerModel {
   group: THREE.Group;
-  /** Advance the run cycle. speed is m/s, phase advances with distance. */
-  setPose: (speed: number, phase: number, idleTime: number) => void;
+  setPose: (p: PoseState) => void;
 }
+
+const easeOut = (t: number): number => 1 - Math.pow(1 - t, 3);
+const lerp = THREE.MathUtils.lerp;
 
 export const createPlayerModel = (side: 'ally' | 'enemy', number: number, seed: number): PlayerModel => {
   const kit = KITS[side];
@@ -107,6 +131,10 @@ export const createPlayerModel = (side: 'ally' | 'enemy', number: number, seed: 
   const bootMat = lambert(0x17181c);
 
   const group = new THREE.Group();
+  // Inner group carries bob, lean and bank so the outer group stays a pure
+  // position + facing transform driven by the scene.
+  const inner = new THREE.Group();
+  group.add(inner);
 
   // --- legs: hip pivots -> thigh (skin under shorts) -> knee -> shin (sock) -> boot
   const makeLeg = (zSide: number): { hip: THREE.Group; knee: THREE.Group } => {
@@ -123,7 +151,7 @@ export const createPlayerModel = (side: 'ally' | 'enemy', number: number, seed: 
     boot.position.set(0.05, -0.4, 0);
     knee.add(shin, boot);
     hip.add(knee);
-    group.add(hip);
+    inner.add(hip);
     return { hip, knee };
   };
   const legL = makeLeg(1);
@@ -132,7 +160,7 @@ export const createPlayerModel = (side: 'ally' | 'enemy', number: number, seed: 
   // --- shorts block over the hips
   const shorts = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.3, 0.4), shortsMat);
   shorts.position.y = 0.82;
-  group.add(shorts);
+  inner.add(shorts);
 
   // --- torso: box with shirt textures (front +X, back -X)
   const { front, back } = shirtTextures(kit, number);
@@ -146,12 +174,12 @@ export const createPlayerModel = (side: 'ally' | 'enemy', number: number, seed: 
   ];
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.56, 0.44), torsoMats);
   torso.position.y = 1.24;
-  group.add(torso);
+  inner.add(torso);
   // Shoulders soften the box silhouette.
   for (const zSide of [1, -1]) {
     const sh = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), shirtSide);
     sh.position.set(0, 1.47, zSide * 0.24);
-    group.add(sh);
+    inner.add(sh);
   }
 
   // --- arms: shoulder pivots -> sleeve (shirt) -> elbow -> forearm (skin)
@@ -167,7 +195,7 @@ export const createPlayerModel = (side: 'ally' | 'enemy', number: number, seed: 
     fore.position.y = -0.12;
     elbow.add(fore);
     shoulder.add(elbow);
-    group.add(shoulder);
+    inner.add(shoulder);
     return { shoulder, elbow };
   };
   const armL = makeArm(1);
@@ -184,27 +212,81 @@ export const createPlayerModel = (side: 'ally' | 'enemy', number: number, seed: 
   const nose = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.05), skin);
   nose.position.set(0.125, 0.03, 0);
   head.add(skull, hairCap, nose);
-  group.add(head);
+  inner.add(head);
 
-  const setPose = (speed: number, phase: number, idleTime: number): void => {
-    const run = THREE.MathUtils.clamp(speed / 5.5, 0, 1);
+  const setPose = (p: PoseState): void => {
+    const run = THREE.MathUtils.clamp(p.speed / 5.5, 0, 1);
     const swing = run * 0.62;
-    const s = Math.sin(phase);
-    const c = Math.sin(phase + Math.PI);
-    // Legs swing around Z (facing +X), knees bend as the leg comes forward.
-    legL.hip.rotation.z = s * swing;
-    legR.hip.rotation.z = c * swing;
-    legL.knee.rotation.z = -Math.max(0, Math.sin(phase - 0.7)) * run * 0.95 - 0.04;
-    legR.knee.rotation.z = -Math.max(0, Math.sin(phase + Math.PI - 0.7)) * run * 0.95 - 0.04;
-    // Arms swing opposite to the same-side leg, elbows stay bent.
-    armL.shoulder.rotation.z = c * swing * 0.75;
-    armR.shoulder.rotation.z = s * swing * 0.75;
+    const s = Math.sin(p.phase);
+    const c = Math.sin(p.phase + Math.PI);
+
+    // Base gait.
+    let hipL = s * swing;
+    let hipR = c * swing;
+    let kneeL = -Math.max(0, Math.sin(p.phase - 0.7)) * run * 0.95 - 0.04;
+    let kneeR = -Math.max(0, Math.sin(p.phase + Math.PI - 0.7)) * run * 0.95 - 0.04;
+    let swArmL = c * swing * 0.75;
+    let swArmR = s * swing * 0.75;
+    let abd = 0.06; // arms hang almost straight at rest
+    let pitch = -run * 0.07;
+    let headPitch = p.headPitch;
+
+    // Actions take over the right (kicking) leg and plant the left leg.
+    const t = THREE.MathUtils.clamp(p.actionT, 0, 1);
+    if (p.action === 'windup') {
+      const e = easeOut(t);
+      hipR = lerp(hipR, -0.85, e);
+      kneeR = lerp(kneeR, -0.95, e);
+      hipL = lerp(hipL, 0.02, e);
+      kneeL = lerp(kneeL, -0.05, e);
+      pitch += 0.07 * e;
+      abd = lerp(abd, 0.38, e);
+      headPitch = lerp(headPitch, -0.3, e);
+    } else if (p.action === 'kick') {
+      if (t < 0.35) {
+        const e = easeOut(t / 0.35);
+        hipR = lerp(-0.85, 1.18, e);
+        kneeR = lerp(-0.95, -0.04, e);
+      } else {
+        const d = 1 - (t - 0.35) / 0.65;
+        hipR = lerp(hipR, 0.92, d);
+        kneeR = lerp(kneeR, -0.18, d);
+      }
+      hipL = lerp(hipL, 0.02, 0.85);
+      kneeL = lerp(kneeL, -0.05, 0.85);
+      swArmL = lerp(swArmL, -0.55, 0.7);
+      swArmR = lerp(swArmR, 0.5, 0.7);
+      pitch += 0.1 * (1 - t);
+      abd = lerp(abd, 0.42, 0.8);
+      headPitch = lerp(headPitch, -0.22, 0.8);
+    } else if (p.action === 'receive') {
+      hipR = lerp(hipR, 0.68, t);
+      kneeR = lerp(kneeR, -0.55, t);
+      hipL = lerp(hipL, 0.02, t * 0.8);
+      kneeL = lerp(kneeL, -0.05, t * 0.8);
+      abd = lerp(abd, 0.34, t);
+      headPitch = lerp(headPitch, -0.3, t);
+    }
+
+    legL.hip.rotation.z = hipL;
+    legR.hip.rotation.z = hipR;
+    legL.knee.rotation.z = kneeL;
+    legR.knee.rotation.z = kneeR;
+    armL.shoulder.rotation.z = swArmL;
+    armR.shoulder.rotation.z = swArmR;
+    armL.shoulder.rotation.x = abd;
+    armR.shoulder.rotation.x = -abd;
     armL.elbow.rotation.z = -0.5 - run * 0.25;
     armR.elbow.rotation.z = -0.5 - run * 0.25;
-    // Bob and a slight forward lean while running; a gentle breath at idle.
-    torso.position.y = 1.24 + Math.abs(Math.cos(phase)) * 0.035 * run;
-    group.rotation.z = -run * 0.07;
-    const breath = speed < 0.2 ? Math.sin(idleTime * 2) * 0.006 : 0;
+
+    // Whole-body: bob while running, cushion dip after a trap, turn bank, lean.
+    const bob = Math.abs(Math.cos(p.phase)) * 0.035 * run;
+    inner.position.y = bob - p.dip * 0.05;
+    inner.rotation.z = pitch;
+    inner.rotation.x = p.bank;
+    head.rotation.y = p.headYaw;
+    head.rotation.z = headPitch;
+    const breath = p.speed < 0.2 && p.action === 'none' ? Math.sin(p.time * 2) * 0.006 : 0;
     torso.scale.y = 1 + breath;
   };
 
