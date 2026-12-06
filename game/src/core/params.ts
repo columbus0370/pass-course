@@ -69,6 +69,12 @@ export const SCAN = {
   ghostSec: 2.0, // memory of last-seen position (D-07)
 };
 
+export const SHOT = {
+  speed: 23, // m/s, flat drive (GD-120: simple shoot)
+  sigmaDeg: 1.2, // direction error base, scaled by pressure and distance like passes
+  windupTicks: 12, // same 0.25s kick motion as passes (GD-027)
+};
+
 export const REQUEST = {
   cooldownTicks: 75, // 1.5s (GD-P08)
   activeTicks: 75,
