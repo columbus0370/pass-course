@@ -19,6 +19,7 @@ const scriptedInput = (tick: number): PlayerInput => {
     gaze: t > 2.4 ? -Math.PI / 6 : gaze,
     request: t > 2.0 && t < 2.1,
     passTo: null,
+    shoot: false,
   };
 };
 
