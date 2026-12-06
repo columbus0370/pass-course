@@ -40,6 +40,8 @@
       .btn.down { background: rgba(255,159,28,0.55); }
       .btn span { position: absolute; bottom: -18px; font-size: 11px; text-shadow: 0 1px 2px #000; white-space: nowrap; pointer-events: none; }
       #btnMain { width: 84px; height: 84px; right: calc(max(18px, env(safe-area-inset-right)) + 8px); bottom: 34px; }
+      #btnShoot { width: 72px; height: 72px; right: calc(max(18px, env(safe-area-inset-right)) + 14px); bottom: 148px; }
+      .btn[hidden] { display: none; }
       #btnSprint { width: 60px; height: 60px; right: calc(max(18px, env(safe-area-inset-right)) + 108px); bottom: 22px; }
       .small { position: fixed; top: max(8px, env(safe-area-inset-top)); padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.3); font-size: 12px; color: #fff; }
       #btnRetry { right: calc(max(10px, env(safe-area-inset-right)) + 124px); }
@@ -90,6 +92,7 @@
 
     <div id="btnSprint" class="btn"><img src="./assets/icon_sprint.png" alt="" /><span>ダッシュ</span></div>
     <div id="btnMain" class="btn"><img id="btnMainIcon" src="./assets/icon_request.png" alt="" /><span id="btnMainLabel">要求</span></div>
+    <div id="btnShoot" class="btn" hidden><img src="./assets/icon_shoot.png" alt="" /><span>シュート</span></div>
     <button id="btnRetry" class="small">やり直し</button>
     <button id="btnView" class="small">俯瞰（開発用）</button>
     <button id="btnMenu" class="small">問題</button>
