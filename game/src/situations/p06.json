@@ -3,8 +3,8 @@
  "id": "LV-P06",
  "version": 1,
  "title": "降りて受けるセンターフォワード",
- "goal_text": "CBの間に張っていても届かない。中盤とDFラインの間＝緑の枠へ降りて、半身でパスを受けよう。受けたら、味方にパスをつなげばクリア",
- "clear_text": "クリア！ライン間に降りて受けた",
+ "goal_text": "CBの間に張っていても届かない。中盤とDFラインの間＝緑の枠へ降りて、半身でパスを受けよう。受けたらドリブルで運んで、シュートを決めればクリア",
+ "clear_text": "クリア！ライン間に降りて受けて、フィニッシュまで行けた",
  "difficulty": 3,
  "seed": 860371,
  "ai_tier": "normal",
@@ -16,7 +16,7 @@
  },
  "rules": {
   "offside": true,
-  "shoot_enabled": false
+  "shoot_enabled": true
  },
  "player_unit": {
   "unit_id": "A9",
@@ -161,7 +161,8 @@
    "y_min": 26,
    "y_max": 42
   },
-  "body": "semi"
+  "body": "semi",
+  "then": "goal"
  },
  "answers": {
   "best": {
