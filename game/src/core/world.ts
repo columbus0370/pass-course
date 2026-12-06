@@ -1,11 +1,11 @@
 import { runAi, startPass } from './ai';
 import { evaluateLane, groundPassSpeed, leadPoint } from './model';
-import { AI_EVERY_TICKS, BALL, DT, MOVE, PASS, REQUEST, SCAN, TACKLE, TICK_HZ } from './params';
+import { AI_EVERY_TICKS, BALL, DT, GOAL, MOVE, PASS, REQUEST, SCAN, SHOT, TACKLE, TICK_HZ } from './params';
 import { createRng, nextFloat, nextGaussian } from './rng';
 import type { FailReason, PlayerInput, Situation, Unit, World } from './types';
 import { add, angleDiff, angleOf, clamp, deg, dist, fromAngle, len, norm, scale, sub, turnToward, vec, type Vec } from './vec';
 
-export const NO_INPUT: PlayerInput = { move: vec(0, 0), sprint: false, gaze: 0, request: false, passTo: null };
+export const NO_INPUT: PlayerInput = { move: vec(0, 0), sprint: false, gaze: 0, request: false, passTo: null, shoot: false };
 
 export const createWorld = (s: Situation): World => {
   const units: Unit[] = s.units.map((u) => ({
@@ -33,7 +33,7 @@ export const createWorld = (s: Situation): World => {
     rng: createRng(s.seed),
     units,
     playerId: s.player_unit.unit_id,
-    ball: { pos: { ...s.ball.pos }, vel: vec(0, 0), owner: s.ball.owner, pass: null, kickWindup: 0, pendingPass: null },
+    ball: { pos: { ...s.ball.pos }, vel: vec(0, 0), owner: s.ball.owner, pass: null, kickWindup: 0, pendingPass: null, pendingShot: false, shot: false, shotFrom: null, shotDir: 0 },
     holdTicks: 0,
     status: 'playing',
     failReason: null,
@@ -61,6 +61,8 @@ const FAIL_TEXT: Record<FailReason, string> = {
   out_of_play: 'ボールがエリアの外に出た',
   offside: 'オフサイド',
   time_up: '時間切れ',
+  missed_shot: 'シュートは枠を外れた',
+  early_goal: 'ゴール！でも、このステージはまず緑の枠で受けるのが課題',
 };
 
 const fail = (w: World, reason: FailReason): void => {
@@ -121,19 +123,46 @@ const releasePass = (w: World, from: Unit, to: Unit): void => {
   });
 };
 
+/** Trigger a shot (GD-120: simple, direction = gaze). Released after the same windup as a pass. */
+const startShot = (w: World, gaze: number): void => {
+  if (!w.situation.rules.shoot_enabled || w.ball.pendingPass || w.ball.pendingShot) return;
+  w.ball.pendingShot = true;
+  w.ball.shotDir = gaze;
+  w.ball.kickWindup = SHOT.windupTicks;
+};
+
+const releaseShot = (w: World, from: Unit): void => {
+  const goal = vec(GOAL.x, GOAL.y);
+  const d = dist(from.pos, goal);
+  const enemyNear = w.units.some((u) => u.side === 'enemy' && dist(u.pos, from.pos) < 3);
+  const sigma = deg(SHOT.sigmaDeg) * (enemyNear ? 1.5 : 1) * (1 + d / 60);
+  const dir = w.ball.shotDir + nextGaussian(w.rng) * sigma;
+  w.ball.owner = null;
+  w.ball.vel = fromAngle(dir, SHOT.speed);
+  w.ball.pass = null;
+  w.ball.shot = true;
+  w.ball.shotFrom = from.id;
+  from.touchLock = 20;
+  w.holdTicks = 0;
+  w.events.push({ tick: w.tick, kind: 'shot', text: 'シュート！' });
+};
+
 const gainBall = (w: World, u: Unit): void => {
   const pass = w.ball.pass;
   const from = pass ? unit(w, pass.from) : null;
   w.ball.owner = u.id;
   w.ball.vel = vec(0, 0);
   w.ball.pass = null;
+  w.ball.shot = false;
+  w.ball.shotFrom = null;
   w.holdTicks = 0;
   if (u.side === 'enemy') {
     fail(w, 'lost');
     return;
   }
-  // Step 2: the player's pass reached a teammate after a good first touch -> clear.
-  if (!u.isPlayer && pass && from?.isPlayer && w.receivedOk) {
+  // Step 2 (pass type): the player's pass reached a teammate after a good first touch -> clear.
+  // Goal-type stages clear only by scoring, so a completed pass does not finish them.
+  if (!u.isPlayer && pass && from?.isPlayer && w.receivedOk && w.situation.clear_conditions.then !== 'goal') {
     w.status = 'clear';
     w.events.push({ tick: w.tick, kind: 'clear', text: `${w.situation.clear_text ?? 'クリア！'}　${u.number}番へつないだ` });
     return;
@@ -160,7 +189,9 @@ const checkClear = (w: World, u: Unit, body: 'open' | 'semi' | 'closed'): void =
   const bodyOk = c.body === 'any' || body === 'open' || (c.body === 'semi' && body === 'semi');
   w.receivedOk = inZone && bodyOk;
   if (w.receivedOk) {
-    w.events.push({ tick: w.tick, kind: 'hint', text: 'ナイストラップ！次は味方にパスをつなごう' });
+    const hint =
+      w.situation.clear_conditions.then === 'goal' ? 'ナイストラップ！ドリブルで運んで、シュートを打とう' : 'ナイストラップ！次は味方にパスをつなごう';
+    w.events.push({ tick: w.tick, kind: 'hint', text: hint });
   } else if (inZone) {
     const hint = c.body === 'semi' ? '位置は良い。半身（ボールとゴールの両方が見える向き）で受けよう' : '位置は良い。体を開いて（ボールとゴールの間を向いて）受けよう';
     w.events.push({ tick: w.tick, kind: 'hint', text: `${hint}（一度戻して、もう一度）` });
@@ -195,6 +226,7 @@ const applyPlayerInput = (w: World, p: Unit, input: PlayerInput): void => {
     const to = w.units.find((u) => u.id === input.passTo && u.side === 'ally' && !u.isPlayer);
     if (to) startPass(w, p, to);
   }
+  if (input.shoot && owner) startShot(w, input.gaze);
 };
 
 const moveUnits = (w: World): void => {
@@ -222,7 +254,13 @@ const updateBall = (w: World): void => {
     const dir = len(o.vel) > 0.5 ? angleOf(o.vel) : o.facing;
     b.pos = add(o.pos, fromAngle(dir, BALL.dribbleOffset));
     w.holdTicks++;
-    if (b.pendingPass) {
+    if (b.pendingShot) {
+      b.kickWindup--;
+      if (b.kickWindup <= 0) {
+        b.pendingShot = false;
+        releaseShot(w, o);
+      }
+    } else if (b.pendingPass) {
       b.kickWindup--;
       if (b.kickWindup <= 0) {
         const to = unit(w, b.pendingPass);
@@ -234,11 +272,29 @@ const updateBall = (w: World): void => {
   }
 
   // Ball rolling: constant deceleration.
+  const prevPos = { ...b.pos };
   const speed = len(b.vel);
   if (speed > 0) {
     const ns = Math.max(0, speed - BALL.rollDecel * DT);
     b.vel = ns > 0.05 ? scale(norm(b.vel), ns) : vec(0, 0);
     b.pos = add(b.pos, scale(b.vel, DT));
+  }
+
+  // A shot crossing the goal line: goal (clear only after step 1), post/wide, or too early.
+  if (b.shot && prevPos.x < GOAL.x && b.pos.x >= GOAL.x) {
+    const t = (GOAL.x - prevPos.x) / Math.max(1e-9, b.pos.x - prevPos.x);
+    const yCross = prevPos.y + (b.pos.y - prevPos.y) * t;
+    if (Math.abs(yCross - GOAL.y) <= 3.66) {
+      if (w.receivedOk) {
+        w.status = 'clear';
+        w.events.push({ tick: w.tick, kind: 'clear', text: `${w.situation.clear_text ?? 'クリア！'}　シュートを決めた` });
+      } else {
+        fail(w, 'early_goal');
+      }
+    } else {
+      fail(w, 'missed_shot');
+    }
+    return;
   }
 
   // Out of play: over the real pitch lines, or clearly (5m+) outside this situation's area.
@@ -269,7 +325,8 @@ const updateBall = (w: World): void => {
     }
   }
   // Loose (or slow) ball: the closest unit within reach takes it.
-  if (!pass || len(b.vel) < BALL.looseCaptureMaxSpeed) {
+  // A shot in flight is too fast to control (like a pass, it can only be cut by a designated cutter).
+  if ((!pass || len(b.vel) < BALL.looseCaptureMaxSpeed) && !(b.shot && len(b.vel) >= BALL.looseCaptureMaxSpeed)) {
     let best: Unit | null = null;
     for (const u of w.units) {
       if (u.touchLock > 0) continue;
