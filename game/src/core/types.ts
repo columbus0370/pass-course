@@ -43,7 +43,7 @@ export interface Situation {
   time_limit_sec: number;
   units: SituationUnit[];
   ball: { owner: string | null; pos: Vec };
-  clear_conditions: { type: 'receive_in_zone'; zone: Zone; body: 'open' | 'semi' | 'any' };
+  clear_conditions: { type: 'receive_in_zone'; zone: Zone; body: 'open' | 'semi' | 'any'; then?: 'pass' | 'goal' };
   answers?: { best?: { receive_pos?: Vec } };
 }
 
@@ -85,7 +85,7 @@ export interface PassInfo {
 }
 
 export type Status = 'playing' | 'clear' | 'fail';
-export type FailReason = 'lost' | 'out_of_play' | 'offside' | 'time_up';
+export type FailReason = 'lost' | 'out_of_play' | 'offside' | 'time_up' | 'missed_shot' | 'early_goal';
 
 export interface GameEvent {
   tick: number;
@@ -103,6 +103,8 @@ export interface PlayerInput {
   request: boolean;
   /** Unit id to pass to (only meaningful while holding the ball). */
   passTo: string | null;
+  /** Shoot at goal (only in shoot_enabled situations, direction = gaze). */
+  shoot: boolean;
 }
 
 export interface ScanTracker {
@@ -122,7 +124,21 @@ export interface World {
   rng: Rng;
   units: Unit[];
   playerId: string;
-  ball: { pos: Vec; vel: Vec; owner: string | null; pass: PassInfo | null; kickWindup: number; pendingPass: string | null };
+  ball: {
+    pos: Vec;
+    vel: Vec;
+    owner: string | null;
+    pass: PassInfo | null;
+    kickWindup: number;
+    pendingPass: string | null;
+    /** A shot is being wound up (released when kickWindup reaches 0). */
+    pendingShot: boolean;
+    /** True while a shot is in flight. */
+    shot: boolean;
+    shotFrom: string | null;
+    /** Gaze direction captured when the shot was triggered. */
+    shotDir: number;
+  };
   /** Ticks the current owner has held the ball. */
   holdTicks: number;
   status: Status;
@@ -137,6 +153,6 @@ export interface World {
   seen: Record<string, { dwell: number; lastSeenTick: number; lastVisibleTick: number; lastVisiblePos: Vec }>;
   /** Body orientation class at the moment the player last received the ball. */
   lastReceiveBody: 'open' | 'semi' | 'closed' | null;
-  /** Step 1 done: the player received the ball in the zone with the required body shape. Step 2 is a completed pass. */
+  /** Step 1 done: the player received the ball in the zone with the required body shape. Step 2 is a completed pass, or a goal when clear_conditions.then is 'goal'. */
   receivedOk: boolean;
 }
