@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Unit, World } from '../core/types';
 import { offsideLine } from '../core/world';
+import { BALL_RADIUS, createBallModel, createPlayerModel, type BallModel, type PlayerModel } from './models';
 
 /** Sim (x, y) on the pitch -> three (x, height, z). Sim y maps to three z, so "right of facing +x" is +z in both. */
 const at = (x: number, y: number, h = 0): THREE.Vector3 => new THREE.Vector3(x, h, y);
@@ -8,10 +9,10 @@ const at = (x: number, y: number, h = 0): THREE.Vector3 => new THREE.Vector3(x, 
 const EYE_HEIGHT = 1.65; // UX-104
 const H_FOV_DEG = 90; // UX-102
 
-const COLORS = { ally: 0x2f7de1, enemy: 0xe14b3b, shorts: 0x1b2333, skin: 0xe0b48f };
-
 interface UnitView {
   group: THREE.Group;
+  model: PlayerModel;
+  phase: number;
 }
 
 const pitchLinesTexture = (): THREE.CanvasTexture => {
@@ -71,24 +72,12 @@ const numberSprite = (n: number, color: string): THREE.Sprite => {
   return s;
 };
 
-const makeUnit = (u: Unit): THREE.Group => {
-  const g = new THREE.Group();
-  const jersey = new THREE.MeshLambertMaterial({ color: u.side === 'ally' ? COLORS.ally : COLORS.enemy });
-  const dark = new THREE.MeshLambertMaterial({ color: COLORS.shorts });
-  const skin = new THREE.MeshLambertMaterial({ color: COLORS.skin });
-  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.85, 10), dark);
-  legs.position.y = 0.43;
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.45, 4, 10), jersey);
-  torso.position.y = 1.18;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), skin);
-  head.position.y = 1.68;
-  // A nose-like marker so you can read which way an opponent is facing.
-  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.06), dark);
-  nose.position.set(0.13, 1.66, 0);
-  const num = numberSprite(u.number, u.side === 'ally' ? '#2f7de1' : '#e14b3b');
-  num.position.y = 2.15;
-  g.add(legs, torso, head, nose, num);
-  return g;
+const makeUnit = (u: Unit): UnitView => {
+  const model = createPlayerModel(u.side, u.number, u.number * 7 + (u.side === 'enemy' ? 3 : 0));
+  const num = numberSprite(u.number, u.side === 'ally' ? '#2456c8' : '#d8362a');
+  num.position.y = 2.12;
+  model.group.add(num);
+  return { group: model.group, model, phase: 0 };
 };
 
 export class FirstPersonView {
@@ -96,7 +85,9 @@ export class FirstPersonView {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(60, 1, 0.05, 400);
   private units = new Map<string, UnitView>();
-  private ball: THREE.Mesh;
+  private ball: BallModel;
+  private lastBallPos = new THREE.Vector3();
+  private lastTime = performance.now();
   private zone: THREE.Mesh;
   private offside: THREE.Mesh;
   private targetRing: THREE.Mesh;
@@ -183,8 +174,8 @@ export class FirstPersonView {
     this.targetRing.visible = false;
     this.scene.add(this.targetRing);
 
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), new THREE.MeshLambertMaterial({ color: 0xffffff }));
-    this.scene.add(this.ball);
+    this.ball = createBallModel();
+    this.scene.add(this.ball.group);
 
     this.reset(w);
   }
@@ -198,10 +189,11 @@ export class FirstPersonView {
     this.units.clear();
     for (const u of w.units) {
       if (u.isPlayer) continue; // first person: we do not draw ourselves
-      const group = makeUnit(u);
-      this.scene.add(group);
-      this.units.set(u.id, { group });
+      const view = makeUnit(u);
+      this.scene.add(view.group);
+      this.units.set(u.id, view);
     }
+    this.lastBallPos.copy(at(w.ball.pos.x, w.ball.pos.y, BALL_RADIUS));
   }
 
   resize(width: number, height: number): void {
@@ -215,14 +207,26 @@ export class FirstPersonView {
   }
 
   render(w: World, yaw: number, pitch: number, targetId: string | null): void {
+    const now = performance.now();
+    const dt = Math.min((now - this.lastTime) / 1000, 0.1);
+    this.lastTime = now;
     for (const u of w.units) {
       const v = this.units.get(u.id);
       if (!v) continue;
       v.group.position.copy(at(u.pos.x, u.pos.y));
       // Sim facing angle a -> rotation about +Y. three's +X rotated by -a around Y points to (cos a, 0, sin a).
       v.group.rotation.y = -u.facing;
+      // setPose writes the run-cycle lean to rotation.z of the same group; with the
+      // default XYZ euler order that lean is applied in the model's local frame
+      // before the Y facing rotation, so it always pitches the player forward.
+      const speed = Math.hypot(u.vel.x, u.vel.y);
+      v.phase += speed * dt * 4.4; // ~2.9 m per full run cycle
+      v.model.setPose(speed, v.phase, now / 1000);
     }
-    this.ball.position.copy(at(w.ball.pos.x, w.ball.pos.y, 0.11));
+    const ballPos = at(w.ball.pos.x, w.ball.pos.y, BALL_RADIUS);
+    this.ball.roll(ballPos.x - this.lastBallPos.x, ballPos.z - this.lastBallPos.z);
+    this.lastBallPos.copy(ballPos);
+    this.ball.group.position.copy(ballPos);
     this.offside.position.copy(at(offsideLine(w), 34, 0.015));
 
     const target = targetId ? w.units.find((u) => u.id === targetId) : undefined;
