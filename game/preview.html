@@ -2,14 +2,14 @@
 <html lang="en">
 <head><meta charset="utf-8" /><title>model preview</title></head>
 <body style="margin:0;background:#0b1430">
-<canvas id="c" width="1100" height="700"></canvas>
+<canvas id="c" width="1280" height="720"></canvas>
 <script type="module">
 import * as THREE from 'three';
 import { createPlayerModel, createBallModel } from './src/view3d/models.ts';
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setSize(1100, 700, false);
+renderer.setSize(1280, 720, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1430);
@@ -17,30 +17,42 @@ scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x2a4a2a, 1.5));
 const sun = new THREE.DirectionalLight(0xffffff, 1.8);
 sun.position.set(6, 10, 4);
 scene.add(sun);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(30, 20), new THREE.MeshLambertMaterial({ color: 0x2e7d32 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(34, 20), new THREE.MeshLambertMaterial({ color: 0x2e7d32 }));
 ground.rotation.x = -Math.PI / 2;
 scene.add(ground);
 
-const enemy = createPlayerModel('enemy', 9, 11);
-enemy.group.position.set(-1.1, 0, 0);
-enemy.group.rotation.y = -0.5;
-enemy.setPose(4.6, 1.15, 0);
-scene.add(enemy.group);
+const base = { speed: 0, phase: 0, time: 1.2, bank: 0, headYaw: 0, headPitch: 0, action: 'none', actionT: 0, dip: 0 };
+const figures = [
+  // idle, scanning (head turned)
+  { side: 'enemy', n: 4, x: -4.3, rot: -0.4, pose: { ...base, headYaw: 0.55 } },
+  // walk
+  { side: 'ally', n: 6, x: -2.6, rot: -1.05, pose: { ...base, speed: 1.7, phase: 0.9 } },
+  // sprint with turn bank
+  { side: 'enemy', n: 7, x: -0.85, rot: -1.25, pose: { ...base, speed: 5.4, phase: 2.3, bank: 0.16 } },
+  // pass windup
+  { side: 'ally', n: 10, x: 0.95, rot: -0.55, pose: { ...base, action: 'windup', actionT: 0.85 } },
+  // kick follow-through
+  { side: 'enemy', n: 9, x: 2.75, rot: -0.65, pose: { ...base, action: 'kick', actionT: 0.3 } },
+  // receive / trap
+  { side: 'ally', n: 8, x: 4.5, rot: -0.35, pose: { ...base, action: 'receive', actionT: 0.9, dip: 0.4 } },
+];
+for (const f of figures) {
+  const m = createPlayerModel(f.side, f.n, f.n * 7 + (f.side === 'enemy' ? 3 : 0));
+  m.group.position.set(f.x, 0, 0);
+  m.group.rotation.y = f.rot;
+  m.setPose(f.pose);
+  scene.add(m.group);
+}
+// Balls at the feet of the windup, kick and receive figures.
+for (const x of [1.55, 3.35, 4.95]) {
+  const ball = createBallModel();
+  ball.group.position.set(x, 0.11, 0.55);
+  scene.add(ball.group);
+}
 
-const ally = createPlayerModel('ally', 8, 5);
-ally.group.position.set(1.15, 0, 0.4);
-ally.group.rotation.y = 0.7;
-ally.setPose(0, 0, 1.3);
-scene.add(ally.group);
-
-const ball = createBallModel();
-ball.group.position.set(0.1, 0.11, 1.15);
-ball.roll(0.4, 0.25);
-scene.add(ball.group);
-
-const camera = new THREE.PerspectiveCamera(46, 1100 / 700, 0.1, 100);
-camera.position.set(2.6, 1.7, 3.4);
-camera.lookAt(0, 0.95, 0);
+const camera = new THREE.PerspectiveCamera(44, 1280 / 720, 0.1, 100);
+camera.position.set(0.3, 2.0, 7.8);
+camera.lookAt(0.3, 0.9, 0);
 renderer.render(scene, camera);
 document.title = 'rendered';
 </script>
