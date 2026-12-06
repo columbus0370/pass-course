@@ -356,6 +356,10 @@ const frame = (now: number) => {
       input = recorded[replayIndex] ?? { move: vec(0, 0), sprint: false, gaze, request: false, passTo: null };
       pitch = recordedPitch[replayIndex] ?? pitch;
       replayIndex++;
+      // Keep the camera on the recorded gaze, so frames without a sim step (60Hz screen vs 50Hz sim)
+      // and the frames after the replay ends do not snap back to the starting direction.
+      yaw = input.gaze;
+      shoulder = null;
     } else {
       input = view === 'fp' ? readInputFp() : readInputTop();
       recorded.push(input);
