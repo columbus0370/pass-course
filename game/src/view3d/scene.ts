@@ -250,6 +250,8 @@ export class FirstPersonView {
       const b = w.ball;
       // Kick release: this unit owned the ball last frame and its pass is now flying.
       if (v.prevOwner === u.id && b.pass && b.pass.from === u.id && b.owner !== u.id) v.kickStart = tSec;
+      // Same for a shot: the ball just left this unit's foot toward goal.
+      if (v.prevOwner === u.id && b.shot && b.shotFrom === u.id && b.owner !== u.id) v.kickStart = tSec;
       // Trap: this unit just gained the ball it was passed.
       if (v.prevOwner !== u.id && b.owner === u.id && v.prevPassTo === u.id) v.trapStart = tSec;
 
@@ -259,7 +261,7 @@ export class FirstPersonView {
       if (v.kickStart >= 0 && tSec - v.kickStart < 0.34) {
         action = 'kick';
         actionT = (tSec - v.kickStart) / 0.34;
-      } else if (b.owner === u.id && b.pendingPass) {
+      } else if (b.owner === u.id && (b.pendingPass || b.pendingShot)) {
         action = 'windup';
         actionT = 1 - THREE.MathUtils.clamp(b.kickWindup / 12, 0, 1);
       } else if (v.trapStart >= 0 && tSec - v.trapStart < 0.28) {
