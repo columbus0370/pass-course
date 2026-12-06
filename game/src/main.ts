@@ -51,6 +51,7 @@ let pitch = deg(-8); // UX-105
 let shoulder: { dir: number; t: number } | null = null;
 let target: string | null = null;
 let mainPressed = false;
+let shootPressed = false;
 let sprintHeld = false;
 
 // ---- views -----------------------------------------------------------------
@@ -76,6 +77,7 @@ window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 // ---- input -----------------------------------------------------------------
 const touch = createTouchControls($('touch'), $('stick'), $('knob'));
 bindButton($('btnMain'), () => (mainPressed = true));
+bindButton($('btnShoot'), () => (shootPressed = true));
 bindButton($('btnSprint'), () => (sprintHeld = true), () => (sprintHeld = false));
 
 const keys = new Set<string>();
@@ -88,6 +90,7 @@ window.addEventListener('keydown', (e) => {
     mainPressed = true;
     e.preventDefault();
   }
+  if (k === 'x') shootPressed = true;
   if (k === 'z') startShoulder(-1);
   if (k === 'c' && view === 'fp') startShoulder(1);
   if (k === 'r') restart();
@@ -151,12 +154,15 @@ const readInputFp = (): PlayerInput => {
   target = holding ? pickTarget(world, gaze, target) : null;
   const press = mainPressed;
   mainPressed = false;
+  const shoot = shootPressed;
+  shootPressed = false;
   return {
     move,
     sprint: touch.sprint || sprintHeld || keys.has('shift'),
     gaze,
     request: press && !holding,
     passTo: press && holding ? target : null,
+    shoot: shoot && holding,
   };
 };
 
@@ -181,9 +187,18 @@ const readInputTop = (): PlayerInput => {
   }
   const press = mainPressed;
   mainPressed = false;
+  const shoot = shootPressed;
+  shootPressed = false;
   const holding = world.ball.owner === world.playerId;
   yaw = gaze2d;
-  return { move: vec(mx / l, my / l), sprint: keys.has('shift'), gaze: gaze2d, request: press && !holding, passTo: passTo ?? (press && holding ? pickTarget(world, gaze2d, null) : null) };
+  return {
+    move: vec(mx / l, my / l),
+    sprint: keys.has('shift'),
+    gaze: gaze2d,
+    request: press && !holding,
+    passTo: passTo ?? (press && holding ? pickTarget(world, gaze2d, null) : null),
+    shoot: shoot && holding,
+  };
 };
 
 // ---- flow ------------------------------------------------------------------
@@ -198,6 +213,7 @@ const restart = () => {
   pitch = deg(-8);
   shoulder = null;
   target = null;
+  shootPressed = false;
   fp.reset(world);
   cam2d = fitCamera(world, topCanvas.width, topCanvas.height);
   $('result').hidden = true;
@@ -301,10 +317,19 @@ const updateHud = (gaze: number) => {
   const holding = world.ball.owner === world.playerId;
   $('body').textContent = body ? `体の向き：${BODY_TEXT[body]}` : 'ボール保持中';
   $('body').className = `chip ${body ?? ''}`;
-  $('mode').textContent = replaying ? '▶ リプレイ中' : world.receivedOk && holding ? 'STEP 2：味方にパスをつなごう' : 'STEP 1：緑の枠で受けよう';
+  const finishStage = world.situation.clear_conditions.then === 'goal';
+  $('mode').textContent = replaying
+    ? '▶ リプレイ中'
+    : world.receivedOk && holding
+      ? finishStage
+        ? 'STEP 2：ドリブルで運んでシュートを打とう'
+        : 'STEP 2：味方にパスをつなごう'
+      : 'STEP 1：緑の枠で受けよう';
 
   ($('btnMainIcon') as HTMLImageElement).src = holding ? './assets/icon_pass.png' : './assets/icon_request.png';
   $('btnMainLabel').textContent = holding ? 'パス' : '要求';
+  // Shoot is its own button, available whenever the player holds the ball in a shoot-enabled stage.
+  $('btnShoot').hidden = !(holding && world.situation.rules.shoot_enabled);
 
   const t = target ? world.units.find((u) => u.id === target) : undefined;
   if (holding && t) {
@@ -353,7 +378,7 @@ const frame = (now: number) => {
     if (!started || world.status !== 'playing') continue;
     let input: PlayerInput;
     if (replaying) {
-      input = recorded[replayIndex] ?? { move: vec(0, 0), sprint: false, gaze, request: false, passTo: null };
+      input = recorded[replayIndex] ?? { move: vec(0, 0), sprint: false, gaze, request: false, passTo: null, shoot: false };
       pitch = recordedPitch[replayIndex] ?? pitch;
       replayIndex++;
       // Keep the camera on the recorded gaze, so frames without a sim step (60Hz screen vs 50Hz sim)
