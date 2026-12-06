@@ -1,0 +1,175 @@
+{
+ "schema_version": 2,
+ "id": "LV-P10",
+ "version": 1,
+ "title": "裏抜けスルーパス",
+ "goal_text": "DFラインの裏＝緑の枠へ抜け出したい。ただしパスが出る前に飛び出すとオフサイド。ライン上で待って、パスに合わせて抜けて受けよう。受けたらシュートを決めればクリア",
+ "clear_text": "クリア！裏へ抜けて受けて、フィニッシュまで行けた",
+ "difficulty": 4,
+ "seed": 101744,
+ "ai_tier": "normal",
+ "pitch_area": {
+  "x_min": 40,
+  "x_max": 105,
+  "y_min": 0,
+  "y_max": 68
+ },
+ "rules": {
+  "offside": true,
+  "shoot_enabled": true
+ },
+ "player_unit": {
+  "unit_id": "A7",
+  "role": "WG"
+ },
+ "start_state": "off_ball",
+ "time_limit_sec": 40,
+ "units": [
+  {
+   "id": "A10",
+   "side": "ally",
+   "role": "IH",
+   "number": 10,
+   "pos": {
+    "x": 56,
+    "y": 40
+   },
+   "facing_deg": 0,
+   "ai_profile": "ally_pivot"
+  },
+  {
+   "id": "A6",
+   "side": "ally",
+   "role": "DM",
+   "number": 6,
+   "pos": {
+    "x": 48,
+    "y": 30
+   },
+   "facing_deg": 0,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A8",
+   "side": "ally",
+   "role": "IH",
+   "number": 8,
+   "pos": {
+    "x": 62,
+    "y": 56
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A9",
+   "side": "ally",
+   "role": "CF",
+   "number": 9,
+   "pos": {
+    "x": 80,
+    "y": 32
+   },
+   "facing_deg": 180,
+   "ai_profile": "ally_support"
+  },
+  {
+   "id": "A7",
+   "side": "ally",
+   "role": "WG",
+   "number": 7,
+   "pos": {
+    "x": 74,
+    "y": 50
+   },
+   "facing_deg": 160,
+   "ai_profile": "player"
+  },
+  {
+   "id": "E8",
+   "side": "enemy",
+   "role": "IH",
+   "number": 8,
+   "pos": {
+    "x": 60,
+    "y": 30
+   },
+   "facing_deg": 180,
+   "ai_profile": "fw_press"
+  },
+  {
+   "id": "E6",
+   "side": "enemy",
+   "role": "DM",
+   "number": 6,
+   "pos": {
+    "x": 66,
+    "y": 32
+   },
+   "facing_deg": 180,
+   "ai_profile": "mf_screen"
+  },
+  {
+   "id": "E3",
+   "side": "enemy",
+   "role": "SB",
+   "number": 3,
+   "pos": {
+    "x": 83,
+    "y": 54
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  },
+  {
+   "id": "E5",
+   "side": "enemy",
+   "role": "CB",
+   "number": 5,
+   "pos": {
+    "x": 88,
+    "y": 34
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  },
+  {
+   "id": "E4",
+   "side": "enemy",
+   "role": "CB",
+   "number": 4,
+   "pos": {
+    "x": 88,
+    "y": 22
+   },
+   "facing_deg": 180,
+   "ai_profile": "df_line"
+  }
+ ],
+ "ball": {
+  "owner": "A10",
+  "pos": {
+   "x": 56.6,
+   "y": 40
+  }
+ },
+ "clear_conditions": {
+  "type": "receive_in_zone",
+  "zone": {
+   "x_min": 90,
+   "x_max": 98,
+   "y_min": 42,
+   "y_max": 54
+  },
+  "body": "open",
+  "then": "goal"
+ },
+ "answers": {
+  "best": {
+   "receive_pos": {
+    "x": 94,
+    "y": 48
+   }
+  }
+ }
+}
