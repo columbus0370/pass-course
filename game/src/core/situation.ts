@@ -21,5 +21,6 @@ export const validateSituation = (s: Situation): string[] => {
   const owner = s.units.find((u) => u.id === s.ball.owner);
   if (s.start_state === 'off_ball' && owner?.id === s.player_unit.unit_id) errors.push('off_ball start but the player owns the ball');
   if (s.start_state === 'on_ball' && owner?.id !== s.player_unit.unit_id) errors.push('on_ball start but the player does not own the ball');
+  if (s.clear_conditions.then === 'goal' && !s.rules.shoot_enabled) errors.push('goal-type stage (then: goal) needs rules.shoot_enabled');
   return errors;
 };
