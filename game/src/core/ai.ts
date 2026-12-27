@@ -1,7 +1,7 @@
-import { BALL, MOVE, REQUEST, TIERS } from './params';
+import { BALL, GOAL, KEEPER, MOVE, REQUEST, SHOT, TIERS } from './params';
 import { clampInside, evaluateLane, groundPassSpeed, passOption, pitchValue, type PassOption } from './model';
 import type { Unit, World } from './types';
-import { add, dist, len, norm, scale, sub, vec, type Vec } from './vec';
+import { add, clamp, dist, len, norm, scale, sub, vec, type Vec } from './vec';
 
 const unitById = (w: World, id: string | null): Unit | undefined => (id ? w.units.find((u) => u.id === id) : undefined);
 
@@ -40,6 +40,13 @@ const say = (w: World, kind: string, text: string): void => {
   w.events.push({ tick: w.tick, kind, text });
 };
 
+/**
+ * For the first seconds a teammate has the ball, the press only shadows from a few metres.
+ * This is the player's time to look around, find the spot and call for the ball.
+ */
+const calm = (w: World): boolean =>
+  !!w.situation.variation && !!w.ball.owner && w.ball.owner !== w.playerId && w.holdTicks < (w.situation.variation.assist === 'easy' ? 700 : 500);
+
 /** Ally ball holder decision (03_level_ai.md §4.2, simplified). */
 const allyHolder = (w: World, owner: Unit): void => {
   const player = unitById(w, w.playerId)!;
@@ -50,7 +57,7 @@ const allyHolder = (w: World, owner: Unit): void => {
   const enemies = w.units.filter((u) => u.side === 'enemy');
   const closest = nearest(enemies, owner.pos);
   const pressured = closest !== undefined && dist(closest.pos, owner.pos) < 2.5;
-  if (closest && dist(closest.pos, owner.pos) < 4) {
+  if (closest && dist(closest.pos, owner.pos) < (calm(w) ? 2 : 4)) {
     // Shield: step away from the presser.
     owner.target = clampToArea(w, add(owner.pos, scale(norm(sub(owner.pos, closest.pos)), 2)));
     owner.targetSpeed = MOVE.walk;
@@ -64,15 +71,15 @@ const allyHolder = (w: World, owner: Unit): void => {
       say(w, 'ally', `${owner.number}番「OK、出す！」`);
     } else {
       w.requestActive = 0;
-      say(w, 'ally', `${owner.number}番「今は無理！コースが切られてる（成功率${Math.round(opt.lane.pLane * 100)}%）」`);
+      say(w, 'refuse', `${owner.number}番「間に敵がいて出せない！ 横にずれて！」`);
     }
     return;
   }
 
   const held = w.holdTicks;
-  if ((pressured && held > 25) || held > 200) {
+  if (!calm(w) && ((pressured && held > 25) || held > 200)) {
     // Under heavy pressure for long, accept riskier passes rather than losing the ball standing still.
-    const opt = bestPass(w, owner, 0.7) ?? (pressured && held > 75 ? bestPass(w, owner, 0.4) : undefined);
+    const opt = bestPass(w, owner, 0.8) ?? (pressured && held > 75 ? bestPass(w, owner, 0.4) : undefined);
     const target = opt && unitById(w, opt.to);
     if (opt && target && opt.ev > -0.05) startPass(w, owner, target);
   }
@@ -124,6 +131,32 @@ const interceptPoint = (w: World, u: Unit): Vec => {
 
 const others = (w: World, u: Unit): Unit[] => w.units.filter((o) => o.side === u.side && o.id !== u.id);
 
+/**
+ * Pass stages promise one open teammate. Opponents who are not part of the plan clear that lane, so the
+ * answer is there for a player who looks. Mutates the target chosen for `u`.
+ */
+const keepLaneOpen = (u: Unit, from: Vec, to: Vec): void => {
+  const ab = sub(to, from);
+  const l = len(ab);
+  if (l < 1) return;
+  const dir = scale(ab, 1 / l);
+  const lane = (p: Vec) => {
+    const r = sub(p, from);
+    return { along: r.x * dir.x + r.y * dir.y, off: dir.x * r.y - dir.y * r.x };
+  };
+  const width = 6.5;
+  const now = lane(u.pos);
+  const goal = lane(u.target);
+  const side = now.off >= 0 ? 1 : -1;
+  const out = (along: number) => add(from, add(scale(dir, along), scale(vec(-dir.y, dir.x), side * width)));
+  if (now.along > 1.5 && now.along < l + 4 && Math.abs(now.off) < width - 1.5) {
+    u.target = out(now.along - 1.5);
+    u.targetSpeed = Math.max(u.targetSpeed, MOVE.sprint * 0.85);
+  } else if (goal.along > 1.5 && goal.along < l + 4 && Math.abs(goal.off) < width) {
+    u.target = out(goal.along);
+  }
+};
+
 export const runAi = (w: World): void => {
   supportTargets = supportCache.get(w) ?? new Map();
   supportCache.set(w, supportTargets);
@@ -131,6 +164,9 @@ export const runAi = (w: World): void => {
   const owner = unitById(w, w.ball.owner);
   const pass = w.ball.pass;
   const ballSpeed = len(w.ball.vel);
+  const blocks = w.situation.variation?.blocks ?? {};
+  const blockedMates = new Set(Object.values(blocks));
+  const me = unitById(w, w.playerId)!;
 
   for (const u of w.units) {
     if (u.isPlayer) continue;
@@ -155,9 +191,15 @@ export const runAi = (w: World): void => {
           continue;
         }
       }
-      if (owner && owner.side === 'ally') {
+      if (blockedMates.has(u.id)) {
+        // Closed off by an opponent: holds the position instead of drifting into an open lane.
+        u.target = shiftedHome(w, u, 0.5, 0.25);
+        continue;
+      }
+      const holder = owner ?? (pass && pass.to === w.playerId ? me : undefined);
+      if (holder && holder.side === 'ally') {
         // Re-think the support position twice a second (keeps movement calm, avoids jitter).
-        if ((w.tick / 5 + u.number) % 5 === 0 || !supportTargets.has(u.id)) supportTargets.set(u.id, supportSpot(w, owner, u));
+        if ((w.tick / 5 + u.number) % 5 === 0 || !supportTargets.has(u.id)) supportTargets.set(u.id, supportSpot(w, holder, u));
         u.target = supportTargets.get(u.id)!;
         continue;
       }
@@ -166,24 +208,41 @@ export const runAi = (w: World): void => {
     }
 
     // Enemy
+    if (u.role === 'GK') {
+      const shotY = w.ball.shot && w.ball.vel.x > 0 ? w.ball.pos.y + ((GOAL.x - w.ball.pos.x) * w.ball.vel.y) / w.ball.vel.x : null;
+      const reacted = w.tick - w.ball.shotTick > KEEPER.reaction * 50;
+      const y = shotY !== null && reacted ? shotY : GOAL.y + (w.ball.pos.y - GOAL.y) * 0.08 + (w.situation.variation?.keeperBias ?? 0);
+      u.target = vec(KEEPER.x, clamp(y, GOAL.y - 3.2, GOAL.y + 3.2));
+      u.targetSpeed = shotY !== null ? MOVE.sprint : MOVE.walk;
+      continue;
+    }
     if (pass && pass.cutter === u.id && pass.cutPoint) {
       u.target = pass.cutPoint;
       u.targetSpeed = MOVE.sprint * tier.speedMul;
       continue;
     }
     if (!owner && (!pass || ballSpeed < BALL.looseCaptureMaxSpeed)) {
-      const enemies = w.units.filter((x) => x.side === 'enemy');
-      if (nearest(enemies, w.ball.pos) === u) {
+      const enemies = w.units.filter((x) => x.side === 'enemy' && x.role !== 'GK');
+      if (nearest(enemies, w.ball.pos) === u && ballSpeed < SHOT.speed * 0.5) {
         u.target = w.ball.pos;
         u.targetSpeed = MOVE.sprint * tier.speedMul;
         continue;
       }
     }
-    const pressers = w.units.filter((x) => x.side === 'enemy' && x.aiProfile !== 'df_line');
+    const mate = unitById(w, blocks[u.id] ?? null);
+    if (mate && mate.id !== w.ball.owner) {
+      // Stand in the lane between the player and that teammate.
+      const d = dist(me.pos, mate.pos);
+      u.target = add(mate.pos, scale(norm(sub(me.pos, mate.pos)), Math.min(5.5, d * 0.5)));
+      u.targetSpeed = dist(u.pos, u.target) > 2.5 ? MOVE.sprint * 0.9 * tier.speedMul : MOVE.jog;
+      continue;
+    }
+    const pressers = w.units.filter((x) => x.side === 'enemy' && x.aiProfile !== 'df_line' && x.role !== 'GK' && !blocks[x.id]);
     if (owner && owner.side === 'ally' && nearest(pressers, owner.pos) === u && dist(u.pos, owner.pos) < 16) {
       // Press the ball, approaching from the goal side.
-      const goalSide = add(owner.pos, vec(1.0, 0));
-      u.target = goalSide;
+      // Against the player, come from the side away from the open teammate: the press never closes the answer.
+      const open = owner.isPlayer ? unitById(w, w.situation.variation?.open ?? null) : undefined;
+      u.target = add(owner.pos, open ? scale(norm(sub(owner.pos, open.pos)), 1.0) : vec(calm(w) ? 4 : 1.0, 0));
       u.targetSpeed = dist(u.pos, owner.pos) > 4 ? MOVE.sprint * 0.85 * tier.speedMul : MOVE.jog;
       continue;
     }
@@ -192,5 +251,12 @@ export const runAi = (w: World): void => {
       continue;
     }
     u.target = shiftedHome(w, u, 0.45, 0.4);
+  }
+
+  const open = unitById(w, w.situation.variation?.open ?? null);
+  if (open && open.id !== w.ball.owner) {
+    for (const u of w.units) {
+      if (u.side === 'enemy' && u.role !== 'GK' && !(pass && pass.cutter === u.id)) keepLaneOpen(u, me.pos, open.pos);
+    }
   }
 };

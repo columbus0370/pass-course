@@ -1,4 +1,5 @@
 import type { Situation } from '../core/types';
+import t01 from './t01.json';
 import p01 from './p01.json';
 import p02 from './p02.json';
 import p03 from './p03.json';
@@ -11,4 +12,4 @@ import p09 from './p09.json';
 import p10 from './p10.json';
 
 /** Stage list in display order. */
-export const SITUATIONS = [p01, p02, p03, p04, p05, p06, p07, p08, p09, p10] as unknown as Situation[];
+export const SITUATIONS = [t01, p01, p02, p03, p04, p05, p06, p07, p08, p09, p10] as unknown as Situation[];

@@ -1,6 +1,6 @@
-import { BALL, CUT, GOAL, PITCH, TIERS } from './params';
+import { BALL, CUT, GOAL, KEEPER, PITCH, SHOT, TIERS } from './params';
 import type { Unit, World } from './types';
-import { add, clamp, dist, norm, scale, sub, type Vec } from './vec';
+import { add, angleOf, clamp, deg, dist, norm, scale, sub, type Vec } from './vec';
 
 /** Pitch value V(p) in [0,1] for the attacking side (GD-010). */
 export const pitchValue = (p: Vec): number => {
@@ -111,4 +111,68 @@ export const passOption = (world: World, from: Unit, to: Unit): PassOption => {
   const cutPoint = lane.cuts.reduce((a, b) => (b.p > a.p ? b : a), { id: '', p: 0, point: aim }).point;
   const ev = lane.pLane * pitchValue(aim) - (1 - lane.pLane) * lossCost(cutPoint);
   return { to: to.id, aim, v0, lane, ev };
+};
+
+/** Lateral distance the keeper covers before a shot taking `t` seconds arrives. */
+export const keeperReach = (t: number): number => KEEPER.reach + Math.max(0, t - KEEPER.reaction) * KEEPER.speed;
+
+export const shotSigma = (world: World, from: Vec): number => {
+  const enemyNear = world.units.some((u) => u.side === 'enemy' && dist(u.pos, from) < 3);
+  return deg(SHOT.sigmaDeg) * (enemyNear ? 1.5 : 1) * (1 + dist(from, GOAL) / 60);
+};
+
+const SHOT_SAMPLES = [-1.5, -0.9, -0.45, 0, 0.45, 0.9, 1.5];
+
+/** Chance that a shot in direction `dir` scores: on target, past the defenders and out of the keeper's reach. */
+export const shotChance = (world: World, from: Vec, dir: number): number => {
+  const sigma = shotSigma(world, from);
+  const keeper = world.units.find((u) => u.side === 'enemy' && u.role === 'GK');
+  const field = world.units.filter((u) => u.side === 'enemy' && u.role !== 'GK');
+  let ok = 0;
+  for (const k of SHOT_SAMPLES) {
+    const a = dir + k * sigma;
+    if (Math.cos(a) < 0.1) continue;
+    const y = from.y + (GOAL.x - from.x) * Math.tan(a);
+    if (Math.abs(y - GOAL.y) > 3.66) continue;
+    const d = dist(from, { x: GOAL.x, y });
+    if (keeper && Math.abs(y - keeper.pos.y) <= keeperReach(groundTravelTime(SHOT.speed, d))) continue;
+    const u = { x: Math.cos(a), y: Math.sin(a) };
+    const blocked = field.some((e) => {
+      const r = sub(e.pos, from);
+      const along = r.x * u.x + r.y * u.y;
+      return along > 0 && along < d && Math.abs(r.x * u.y - r.y * u.x) <= KEEPER.blockRadius + KEEPER.blockMargin;
+    });
+    if (!blocked) ok++;
+  }
+  return ok / SHOT_SAMPLES.length;
+};
+
+/** Best shot available right now. */
+export const bestShot = (world: World, from: Vec): { p: number; dir: number; y: number } => {
+  const ys: number[] = [];
+  for (let y = GOAL.y - 3.2; y <= GOAL.y + 3.21; y += 0.4) ys.push(y);
+  const dirs = ys.map((y) => angleOf(sub({ x: GOAL.x, y }, from)));
+  const ps = dirs.map((d) => shotChance(world, from, d));
+  // Neighbours count a little, so the pick is the middle of a gap and not its edge.
+  let k = 0;
+  const score = (i: number) => ps[i] + 0.1 * ((ps[i - 1] ?? 0) + (ps[i + 1] ?? 0)) + 0.02 * ((ps[i - 2] ?? 0) + (ps[i + 2] ?? 0));
+  for (let i = 1; i < ys.length; i++) if (score(i) > score(k)) k = i;
+  return { p: ps[k], dir: dirs[k], y: ys[k] };
+};
+
+/** Best place inside the stage's zone to receive from `from` right now. */
+export const bestReceiveSpot = (world: World, from: Vec): Vec => {
+  const z = world.situation.clear_conditions.zone;
+  let best = { x: (z.x_min + z.x_max) / 2, y: (z.y_min + z.y_max) / 2 };
+  let score = -Infinity;
+  for (let x = z.x_min + 1; x <= z.x_max - 1; x++) {
+    for (let y = z.y_min + 1; y <= z.y_max - 1; y++) {
+      const s = evaluateLane(world, from, { x, y }, groundPassSpeed(dist(from, { x, y }))).pLane + 0.3 * pitchValue({ x, y });
+      if (s > score) {
+        score = s;
+        best = { x, y };
+      }
+    }
+  }
+  return best;
 };

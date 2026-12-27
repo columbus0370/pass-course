@@ -89,3 +89,9 @@ describe('play', () => {
     expect(w.scan.total).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('body rule', () => {
+  it('receiving with the back to goal does not clear', () => {
+    expect(bodyClass(Math.PI, vec(62, 20), vec(44, 34))).not.toBe('open');
+  });
+});

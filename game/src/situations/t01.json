@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "id": "LV-T01",
+  "version": 1,
+  "title": "はじめての練習",
+  "goal_text": "敵はほとんど来ない。画面の案内どおりに、見る・動く・受ける・つなぐ、の順でやってみよう",
+  "clear_text": "練習クリア！これが基本の流れ",
+  "difficulty": 1,
+  "fixed": true,
+  "seed": 11,
+  "ai_tier": "easy",
+  "pitch_area": {
+    "x_min": 25,
+    "x_max": 85,
+    "y_min": 0,
+    "y_max": 68
+  },
+  "rules": {
+    "offside": true,
+    "shoot_enabled": false
+  },
+  "player_unit": {
+    "unit_id": "A8",
+    "role": "IH"
+  },
+  "start_state": "off_ball",
+  "time_limit_sec": 120,
+  "units": [
+    {
+      "id": "A6",
+      "side": "ally",
+      "role": "DM",
+      "number": 6,
+      "pos": {
+        "x": 40,
+        "y": 26
+      },
+      "facing_deg": 0,
+      "ai_profile": "ally_pivot"
+    },
+    {
+      "id": "A8",
+      "side": "ally",
+      "role": "IH",
+      "number": 8,
+      "pos": {
+        "x": 46,
+        "y": 42
+      },
+      "facing_deg": -120,
+      "ai_profile": "player"
+    },
+    {
+      "id": "A11",
+      "side": "ally",
+      "role": "WG",
+      "number": 11,
+      "pos": {
+        "x": 68,
+        "y": 14
+      },
+      "facing_deg": 180,
+      "ai_profile": "ally_width"
+    },
+    {
+      "id": "A10",
+      "side": "ally",
+      "role": "IH",
+      "number": 10,
+      "pos": {
+        "x": 66,
+        "y": 48
+      },
+      "facing_deg": 180,
+      "ai_profile": "ally_support"
+    },
+    {
+      "id": "E6",
+      "side": "enemy",
+      "role": "DM",
+      "number": 6,
+      "pos": {
+        "x": 80,
+        "y": 32
+      },
+      "facing_deg": 180,
+      "ai_profile": "df_line"
+    }
+  ],
+  "ball": {
+    "owner": "A6",
+    "pos": {
+      "x": 40.6,
+      "y": 26
+    }
+  },
+  "clear_conditions": {
+    "type": "receive_in_zone",
+    "zone": {
+      "x_min": 52,
+      "x_max": 61,
+      "y_min": 28,
+      "y_max": 40
+    },
+    "body": "any"
+  },
+  "answers": {
+    "best": {
+      "receive_pos": {
+        "x": 56,
+        "y": 34
+      }
+    }
+  }
+}

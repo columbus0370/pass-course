@@ -16,9 +16,12 @@ export interface KitColors {
   socks: number;
 }
 
-export const KITS: Record<'ally' | 'enemy', KitColors> = {
+export type Kit = 'ally' | 'enemy' | 'keeper';
+
+export const KITS: Record<Kit, KitColors> = {
   ally: { shirt: 0x2456c8, trim: 0xffffff, shorts: 0xf2f3f5, socks: 0x2456c8 },
   enemy: { shirt: 0xd8362a, trim: 0xffffff, shorts: 0x23262b, socks: 0xd8362a },
+  keeper: { shirt: 0xe8b21e, trim: 0x111111, shorts: 0x111111, socks: 0xe8b21e },
 };
 
 const SKIN_TONES = [0xf1c27d, 0xe0b48f, 0xc68863, 0x8d5524];
@@ -121,7 +124,7 @@ export interface PlayerModel {
 const easeOut = (t: number): number => 1 - Math.pow(1 - t, 3);
 const lerp = THREE.MathUtils.lerp;
 
-export const createPlayerModel = (side: 'ally' | 'enemy', number: number, seed: number): PlayerModel => {
+export const createPlayerModel = (side: Kit, number: number, seed: number): PlayerModel => {
   const kit = KITS[side];
   const skin = lambert(SKIN_TONES[seed % SKIN_TONES.length]);
   const hair = lambert(HAIR_COLORS[(seed >> 2) % HAIR_COLORS.length]);
