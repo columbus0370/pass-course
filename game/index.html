@@ -57,6 +57,9 @@
       .panel { width: min(760px, 100%); }
 
       .overlay { position: fixed; inset: 0; display: grid; place-items: safe center; background: rgba(5,10,25,0.86); text-align: center; padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left)); z-index: 20; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+      #btnLook { width: 60px; height: 60px; right: calc(max(18px, env(safe-area-inset-right)) + 108px); bottom: 112px; }
+      #btnLook svg { width: 74%; pointer-events: none; }
+      #stick.sprint { border-color: #ff9f1c; }
       #btnEagle { width: 66px; height: 66px; right: calc(max(18px, env(safe-area-inset-right)) + 17px); bottom: 150px; border: 0; opacity: 0.75; background: conic-gradient(#ffd24a calc(var(--g, 0) * 1%), rgba(10,20,40,0.6) 0); }
       #btnEagle::before { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: rgba(10,20,40,0.85); }
       #btnEagle img { position: relative; }
@@ -140,6 +143,7 @@
     <div id="btnMain" class="btn"><img id="btnMainIcon" src="./assets/icon_request.png" alt="" /><span id="btnMainLabel">要求</span></div>
     <div id="btnShoot" class="btn" hidden><img src="./assets/icon_shoot.png" alt="" /><span>シュート</span></div>
     <div id="btnEagle" class="btn"><img src="./assets/icon_eagle_eye.png" alt="" /><span>イーグルアイ</span></div>
+    <div id="btnLook" class="btn"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 24c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z"/><circle cx="24" cy="24" r="2.5" fill="#fff"/><path d="M8 18l-5 6 5 6M40 18l5 6-5 6"/></svg><span>首振り</span></div>
     <button id="btnRetry" class="small">やり直し</button>
     <button id="btnView" class="small" hidden>俯瞰（開発用）</button>
     <button id="btnMenu" class="small">問題</button>
@@ -149,12 +153,12 @@
         <h1>PASS COURSE</h1>
         <div id="stageList">
           <div class="opts">
-            <button id="optEasy" class="opt">やさしい（補助あり）</button><button id="optNormal" class="opt">ふつう（補助なし）</button><button id="optSound" class="opt"></button>
+            <button id="optEasy" class="opt">やさしい（補助あり）</button><button id="optNormal" class="opt">ふつう（補助なし）</button><button id="optSound" class="opt"></button><button id="optLook" class="opt"></button><button id="optMotion" class="opt"></button>
           </div>
           <div id="stages"></div>
           <p class="how">
             左側をドラッグ：移動（外まで倒すとダッシュ）<br />
-            右側をドラッグ：見回す（首振り）／右側を素早く左右にはじく：肩越しに後ろを確認<br />
+            右側をドラッグ：向きを変える　「首振り」：押したままドラッグで、走る向きを変えずに見回す（タップで後ろを確認）<br />
             「要求」：ボールを呼ぶ　ボールを持ったら照準の味方に「パス」<br />
             ドリブル中に急に向きを変える：近くの敵をかわす<br />
             「イーグルアイ」：上から3秒見わたす（首振りでゲージがたまる・ボールを持っていないときだけ）

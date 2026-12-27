@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Unit, World } from '../core/types';
+import type { Vec } from '../core/vec';
 import { offsideLine } from '../core/world';
-import { BALL_RADIUS, createBallModel, createPlayerModel, type BallModel, type PlayerModel } from './models';
+import { BALL_RADIUS, createBallModel, createPlayerModel, strideLength, type BallModel, type PlayerModel } from './models';
 
 /** Sim (x, y) on the pitch -> three (x, height, z). Sim y maps to three z, so "right of facing +x" is +z in both. */
 const at = (x: number, y: number, h = 0): THREE.Vector3 => new THREE.Vector3(x, h, y);
@@ -106,11 +107,18 @@ export class FirstPersonView {
   private ball: BallModel;
   private lastBallPos = new THREE.Vector3();
   private lastTime = performance.now();
+  private baseFov = 60;
   private zone: THREE.Mesh;
   private offside: THREE.Mesh;
   private targetRing: THREE.Mesh;
   private spotRing: THREE.Mesh;
   private spot: { id: string; at: number } | null = null;
+  private stride = 0;
+  private pace = 0;
+  /** Head bob and sprint FOV (can be switched off: motion comfort). */
+  motion = true;
+  /** Called each time the player's own foot lands. */
+  onStep: ((speed: number) => void) | null = null;
   /** Whether the target zone is painted on the grass. */
   showZone = true;
 
@@ -238,11 +246,19 @@ export class FirstPersonView {
     this.camera.aspect = aspect;
     // Keep the horizontal FOV fixed so every phone shows the same amount of the pitch (UX-103).
     const h = (H_FOV_DEG * Math.PI) / 180;
-    this.camera.fov = (2 * Math.atan(Math.tan(h / 2) / aspect) * 180) / Math.PI;
+    this.baseFov = this.camera.fov = (2 * Math.atan(Math.tan(h / 2) / aspect) * 180) / Math.PI;
     this.camera.updateProjectionMatrix();
   }
 
-  render(w: World, yaw: number, pitch: number, targetId: string | null): void {
+  /**
+   * `prev` holds the positions one simulation step ago and `alpha` how far we are toward the next one:
+   * the 50Hz simulation is blended so movement is even on a 60/120Hz screen.
+   */
+  render(w: World, yaw: number, pitch: number, targetId: string | null, prev: Map<string, Vec> | null = null, alpha = 1): void {
+    const blend = (id: string, p: Vec): Vec => {
+      const q = prev?.get(id);
+      return q ? { x: q.x + (p.x - q.x) * alpha, y: q.y + (p.y - q.y) * alpha } : p;
+    };
     const now = performance.now();
     const dt = Math.min((now - this.lastTime) / 1000, 0.1);
     this.lastTime = now;
@@ -250,11 +266,12 @@ export class FirstPersonView {
     for (const u of w.units) {
       const v = this.units.get(u.id);
       if (!v) continue;
-      v.group.position.copy(at(u.pos.x, u.pos.y));
+      const shown = blend(u.id, u.pos);
+      v.group.position.copy(at(shown.x, shown.y));
       // Sim facing angle a -> rotation about +Y. three's +X rotated by -a around Y points to (cos a, 0, sin a).
       v.group.rotation.y = -u.facing;
       const speed = Math.hypot(u.vel.x, u.vel.y);
-      v.phase += speed * dt * 4.4; // ~2.9 m per full run cycle
+      v.phase += (speed * dt * Math.PI * 2) / strideLength(speed);
 
       // Turn banking: lean into facing changes (smoothed).
       let dFacing = u.facing - v.prevFacing;
@@ -308,7 +325,8 @@ export class FirstPersonView {
       v.prevOwner = b.owner;
       v.prevPassTo = b.pass ? b.pass.to : null;
     }
-    const ballPos = at(w.ball.pos.x, w.ball.pos.y, BALL_RADIUS);
+    const shownBall = blend('ball', w.ball.pos);
+    const ballPos = at(shownBall.x, shownBall.y, BALL_RADIUS);
     this.ball.roll(ballPos.x - this.lastBallPos.x, ballPos.z - this.lastBallPos.z);
     this.lastBallPos.copy(ballPos);
     this.ball.group.position.copy(ballPos);
@@ -329,7 +347,27 @@ export class FirstPersonView {
     if (target) this.targetRing.position.copy(at(target.pos.x, target.pos.y, 0.03));
 
     const me = w.units.find((u) => u.isPlayer)!;
-    const eye = at(me.pos.x, me.pos.y, EYE_HEIGHT);
+    const mePos = blend(me.id, me.pos);
+    const eye = at(mePos.x, mePos.y, EYE_HEIGHT);
+    // Weight: the eye dips with each step (position only, so the reticle stays steady), feet are heard,
+    // and a sprint widens the view a little.
+    const speed = w.status === 'playing' ? Math.hypot(me.vel.x, me.vel.y) : 0;
+    this.pace += (speed - this.pace) * Math.min(1, dt * 14);
+    const before = Math.floor(this.stride / Math.PI);
+    if (speed > 0.6) this.stride += (speed * dt * Math.PI * 2) / strideLength(speed);
+    if (Math.floor(this.stride / Math.PI) !== before) this.onStep?.(speed);
+    if (this.motion) {
+      const amp = 0.006 * this.pace;
+      eye.y -= Math.cos(this.stride * 2) * amp;
+      const sway = Math.sin(this.stride) * amp * 0.5;
+      eye.x -= Math.sin(yaw) * sway;
+      eye.z += Math.cos(yaw) * sway;
+    }
+    const fov = this.baseFov + (this.motion ? 4 * THREE.MathUtils.clamp((this.pace - 4.8) / 1.8, 0, 1) : 0);
+    if (Math.abs(fov - this.camera.fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
     this.camera.position.copy(eye);
     const dir = new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
     this.camera.lookAt(eye.clone().add(dir));
