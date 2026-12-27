@@ -17,6 +17,18 @@ export const MOVE = {
   bodyTurnRate: (360 * Math.PI) / 180, // rad/s (GD-072)
 };
 
+/**
+ * The human player's ground movement, modelled on first-person shooters: friction proportional to speed
+ * (with a floor, so it really stops) and quick acceleration. Reference: CS2 stops in about 0.4s on
+ * release and about 0.12s when the opposite direction is pressed.
+ */
+export const PLAYER_MOVE = {
+  accel: 18, // m/s^2 along the stick direction
+  friction: 9, // 1/s
+  stopSpeed: 1.6, // m/s: friction never gets weaker than at this speed
+  counterFriction: 3, // times friction while pushing against the current movement
+};
+
 export const BALL = {
   rollDecel: 2.5, // m/s^2 (GD-P12)
   groundSpeedMin: 8,

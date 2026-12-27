@@ -11,7 +11,7 @@ import { audio } from './ui/audio';
 import { createCoach } from './ui/coach';
 import { termsIn } from './ui/glossary';
 import { pickTarget } from './ui/targeting';
-import { bindButton, createTouchControls } from './ui/touch';
+import { bindButton, bindFreeLook, createTouchControls } from './ui/touch';
 import { drawMoment, fitCamera, liveBody, render as render2d, renderBriefing, toWorld, type Camera, type Overlays } from './view2d/render';
 import { FirstPersonView } from './view3d/scene';
 
@@ -40,6 +40,11 @@ const store = {
 const cleared = new Set(store.get<string[]>('cleared', []));
 const best = store.get<Record<string, { total: number; rank: string }>>('best', {});
 let assist: Assist = store.get<Assist>('assist', 'easy');
+/** Look speed in radians per CSS px, constant (no acceleration). */
+const LOOK_SPEED = { low: 0.0038, mid: 0.0055, high: 0.008 };
+type LookLevel = keyof typeof LOOK_SPEED;
+let lookLevel: LookLevel = store.get<LookLevel>('look', 'mid');
+let motionOn = store.get<boolean>('motion', !matchMedia('(prefers-reduced-motion: reduce)').matches);
 /** Developer extras (overhead view during play, event log): add ?dev to the URL. */
 const DEV = new URLSearchParams(location.search).has('dev');
 
@@ -96,6 +101,7 @@ window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 
 // ---- input -----------------------------------------------------------------
 const touch = createTouchControls($('touch'), $('stick'), $('knob'));
+const freeLook = bindFreeLook($('btnLook'), () => startShoulder(lastSide));
 bindButton($('btnMain'), () => (mainPressed = true));
 bindButton($('btnShoot'), () => (shootPressed = true));
 bindButton($('btnEagle'), () => (eaglePressed = true));
@@ -139,8 +145,12 @@ const SHOULDER = { out: 0.18, hold: 0.2, back: 0.2, angle: deg(150) };
 const startShoulder = (dir: number) => {
   if (!shoulder && dir) shoulder = { dir, t: 0 };
 };
-const shoulderOffset = (): number => {
-  if (!shoulder) return 0;
+/** Head turned away from the body: held look-around button, or the quick look behind. */
+let headTurn = 0;
+let lastSide = 1;
+const FREE_LOOK_MAX = deg(150);
+const headOffset = (): number => {
+  if (!shoulder) return headTurn;
   const { t, dir } = shoulder;
   const k = t < SHOULDER.out ? t / SHOULDER.out : t < SHOULDER.out + SHOULDER.hold ? 1 : 1 - (t - SHOULDER.out - SHOULDER.hold) / SHOULDER.back;
   return dir * SHOULDER.angle * clamp(k, 0, 1);
@@ -148,26 +158,30 @@ const shoulderOffset = (): number => {
 
 const keyAxis = (pos: string[], neg: string[]) => (pos.some((k) => keys.has(k)) ? 1 : 0) - (neg.some((k) => keys.has(k)) ? 1 : 0);
 
-const readInputFp = (): PlayerInput => {
-  // Look: touch drag + Q/E/arrow keys.
+/** Camera input, read every drawn frame (not every simulation step) so the view follows the finger directly. */
+const updateLook = (real: number) => {
+  const speed = LOOK_SPEED[lookLevel];
   // The head stays put while the view is overhead (GD-094).
-  if (world.eagleTicks > 0) touch.dYaw = touch.dPitch = touch.flick = 0;
-  else yaw += touch.dYaw + keyAxis(['e', 'arrowright'], ['q', 'arrowleft']) * deg(150) * DT;
-  pitch = clamp(pitch + touch.dPitch, deg(-45), deg(15));
-  touch.dYaw = touch.dPitch = 0;
-  if (touch.flick) {
-    startShoulder(touch.flick);
-    touch.flick = 0;
+  if (world.eagleTicks === 0) {
+    yaw += touch.lookX * speed + keyAxis(['e', 'arrowright'], ['q', 'arrowleft']) * deg(150) * real;
+    pitch = clamp(pitch - touch.lookY * speed * 0.8, deg(-45), deg(15));
+    if (freeLook.dx) lastSide = Math.sign(freeLook.dx);
+    if (freeLook.held) headTurn = clamp(headTurn + freeLook.dx * speed * 1.8, -FREE_LOOK_MAX, FREE_LOOK_MAX);
   }
+  if (!freeLook.held) headTurn = Math.abs(headTurn) < 0.01 ? 0 : headTurn * Math.exp(-real * 18);
+  touch.lookX = touch.lookY = freeLook.dx = 0;
   if (shoulder) {
-    shoulder.t += DT;
+    shoulder.t += real;
     if (shoulder.t > SHOULDER.out + SHOULDER.hold + SHOULDER.back) shoulder = null;
   }
-  const gaze = yaw + shoulderOffset();
+};
+
+const readInputFp = (): PlayerInput => {
+  const gaze = yaw + headOffset();
 
   const eagle = eaglePressed;
   eaglePressed = false;
-  // Move relative to where you face (not where the shoulder check looks).
+  // Move relative to where the body faces, so looking around never bends the run.
   const sx = touch.stick.x + keyAxis(['d'], ['a']);
   const sy = touch.stick.y + keyAxis(['w'], ['s']);
   const fwd = vec(Math.cos(yaw), Math.sin(yaw));
@@ -241,7 +255,9 @@ const rewind = () => {
   shoulder = null;
   target = null;
   mainPressed = shootPressed = eaglePressed = false;
-  touch.dYaw = touch.dPitch = touch.flick = 0;
+  touch.lookX = touch.lookY = freeLook.dx = 0;
+  headTurn = 0;
+  previous = null;
   seenEvents = 0;
   endedAt = 0;
   slowUntil = 0;
@@ -249,6 +265,7 @@ const rewind = () => {
   lastZoneText = '';
   fp.reset(world);
   fp.showZone = zoneShown();
+  fp.motion = motionOn;
   cam2d = fitCamera(world, topCanvas.width, topCanvas.height);
   $('result').hidden = true;
   $('confetti').innerHTML = '';
@@ -309,6 +326,8 @@ const renderStageList = () => {
   $('optEasy').classList.toggle('on', assist === 'easy');
   $('optNormal').classList.toggle('on', assist === 'normal');
   $('optSound').textContent = audio.muted ? '音：オフ' : '音：オン';
+  $('optLook').textContent = `視点の速さ：${{ low: '遅い', mid: '標準', high: '速い' }[lookLevel]}`;
+  $('optMotion').textContent = motionOn ? '画面の揺れ：オン' : '画面の揺れ：オフ';
 };
 
 const setAssist = (a: Assist) => {
@@ -318,6 +337,16 @@ const setAssist = (a: Assist) => {
 };
 $('optEasy').addEventListener('click', () => setAssist('easy'));
 $('optNormal').addEventListener('click', () => setAssist('normal'));
+$('optLook').addEventListener('click', () => {
+  lookLevel = ({ low: 'mid', mid: 'high', high: 'low' } as const)[lookLevel];
+  store.set('look', lookLevel);
+  renderStageList();
+});
+$('optMotion').addEventListener('click', () => {
+  motionOn = !motionOn;
+  store.set('motion', motionOn);
+  renderStageList();
+});
 $('optSound').addEventListener('click', () => {
   audio.toggleMute();
   renderStageList();
@@ -542,6 +571,13 @@ const timeScale = (): number => {
   return world.tick < slowUntil ? 0.6 : 1;
 };
 
+/** Positions one simulation step ago, for smooth drawing between steps. */
+let previous: Map<string, Vec> | null = null;
+const snapshot = (): Map<string, Vec> => new Map<string, Vec>([...world.units.map((u) => [u.id, u.pos] as const), ['ball', world.ball.pos]]);
+fp.onStep = (speed) => {
+  if (view === 'fp' && world.eagleTicks === 0 && speed > 1) audio.play('step');
+};
+
 let acc = 0;
 let last = performance.now();
 const frame = (now: number) => {
@@ -554,7 +590,10 @@ const frame = (now: number) => {
       $('caption').hidden = true;
     }
   } else acc += real * timeScale();
-  let gaze = yaw + shoulderOffset();
+  const live = started && !replaying && world.status === 'playing';
+  if (live && view === 'fp') updateLook(real);
+  if (!started || world.status !== 'playing') previous = null;
+  let gaze = yaw + headOffset();
   while (acc >= DT) {
     acc -= DT;
     if (!started || world.status !== 'playing') continue;
@@ -573,6 +612,7 @@ const frame = (now: number) => {
       recordedPitch.push(pitch);
     }
     gaze = input.gaze;
+    previous = snapshot();
     step(world, input);
     if (!replaying) evaluator.observe(world);
     else if (pendingMoments[0] && world.tick >= pendingMoments[0].tick) {
@@ -583,7 +623,7 @@ const frame = (now: number) => {
       break;
     }
   }
-  if (view === 'fp' && world.eagleTicks === 0) fp.render(world, gaze, pitch, target);
+  if (view === 'fp' && world.eagleTicks === 0) fp.render(world, gaze, pitch, target, previous, clamp(acc / DT, 0, 1));
   else render2d(g2d, world, gaze, view === 'top' ? overlays : EAGLE_OVERLAYS, cam2d);
   if (moment) drawMoment(g2d, cam2d, moment.m);
   updateHud(gaze, now);

@@ -29,4 +29,8 @@ npm run build   # static site in dist/ (deploy to Cloudflare Pages)
 - Pass stages: one teammate is kept open and most others are closed off; giving the ball straight back does not clear, it restarts step 1.
 - Scoring uses look / receive / decide instead of position / pass / dribble themes (weights 30/30/40, then 70% process + 30% outcome as specified).
 - Eagle Eye gauge: +25% per useful scan (spec 12%), because the gauge does not carry over and attempts last 10-20s.
+- Player movement (`PLAYER_MOVE`): friction-based like PC shooters instead of a flat 7 m/s^2. Stops in about 0.25s (was 0.6-1.0s), reverses in under 0.1s. AI players keep the old limits. Checked by `tests/feel.test.ts`.
+- Shoulder check: the flick gesture (UX-121/122) is replaced by a look-around button (hold and drag = head only, tap = look behind), so a fast look swipe never takes the view over.
+- Camera: drawn between simulation steps, light head bob and sprint FOV (+4 deg vertical); both can be turned off in the menu.
+- The open teammate stays put once the lane from the player on the ball is 80%+, instead of running into cover.
 - Shots: the keeper is modelled by reach over time (no xG); scoring without receiving in the zone also clears.

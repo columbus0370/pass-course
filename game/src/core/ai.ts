@@ -1,4 +1,4 @@
-import { BALL, GOAL, KEEPER, MOVE, REQUEST, SHOT, TIERS } from './params';
+import { BALL, GOAL, KEEPER, MOVE, PASS, REQUEST, SHOT, TIERS } from './params';
 import { clampInside, evaluateLane, groundPassSpeed, passOption, pitchValue, type PassOption } from './model';
 import type { Unit, World } from './types';
 import { add, clamp, dist, len, norm, scale, sub, vec, type Vec } from './vec';
@@ -198,6 +198,12 @@ export const runAi = (w: World): void => {
       }
       const holder = owner ?? (pass && pass.to === w.playerId ? me : undefined);
       if (holder && holder.side === 'ally') {
+        // Already free for the player on the ball: stay there and wait for the pass instead of running into cover.
+        if (holder === me && owner === me && u.id === w.situation.variation?.open && evaluateLane(w, me.pos, u.pos, groundPassSpeed(dist(me.pos, u.pos))).pLane >= PASS.safeLane) {
+          u.target = u.pos;
+          supportTargets.set(u.id, u.pos);
+          continue;
+        }
         // Re-think the support position twice a second (keeps movement calm, avoids jitter).
         if ((w.tick / 5 + u.number) % 5 === 0 || !supportTargets.has(u.id)) supportTargets.set(u.id, supportSpot(w, holder, u));
         u.target = supportTargets.get(u.id)!;

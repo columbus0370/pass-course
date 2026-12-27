@@ -94,6 +94,12 @@ const lambert = (color: number): THREE.MeshLambertMaterial => new THREE.MeshLamb
 
 const capsule = (r: number, len: number, mat: THREE.Material): THREE.Mesh => new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 10), mat);
 
+/** Length of a full two-step cycle (m): short when walking, long when sprinting. */
+export const strideLength = (speed: number): number => 0.9 + 0.37 * speed;
+
+/** Leg swing that makes the planted foot cover the ground it should, so feet do not skate (leg ~0.9 m). */
+const legSwing = (speed: number): number => Math.min(0.72, Math.asin(Math.min(1, strideLength(speed) / 3.6))) * THREE.MathUtils.clamp(speed / 0.8, 0, 1);
+
 export type PoseAction = 'none' | 'windup' | 'kick' | 'receive';
 
 export interface PoseState {
@@ -219,7 +225,7 @@ export const createPlayerModel = (side: Kit, number: number, seed: number): Play
 
   const setPose = (p: PoseState): void => {
     const run = THREE.MathUtils.clamp(p.speed / 5.5, 0, 1);
-    const swing = run * 0.62;
+    const swing = legSwing(p.speed);
     const s = Math.sin(p.phase);
     const c = Math.sin(p.phase + Math.PI);
 

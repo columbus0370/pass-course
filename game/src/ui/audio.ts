@@ -1,7 +1,7 @@
 /** All sounds are synthesized (no files, no licences). Everything is a no-op until unlock() runs in a tap handler. */
 const MUTE_KEY = 'pass-course.muted';
 
-type Name = 'kick' | 'shot' | 'trap' | 'call' | 'spot' | 'eagle' | 'feint' | 'tackle' | 'whistle' | 'cheer' | 'sigh' | 'tap';
+type Name = 'kick' | 'shot' | 'trap' | 'call' | 'spot' | 'eagle' | 'feint' | 'tackle' | 'whistle' | 'cheer' | 'sigh' | 'tap' | 'step';
 
 let ctx: AudioContext | null = null;
 let master: GainNode;
@@ -60,6 +60,7 @@ const SOUNDS: Record<Name, () => void> = {
   whistle: () => [0, 0.05, 0.1, 0.15, 0.2].forEach((t) => tone('square', 2250, 2150, t, 0.07, 0.08)),
   cheer: () => (hiss('bandpass', 900, 0, 0.25, 2.4, 0.9), hiss('bandpass', 1700, 0.05, 0.3, 1.8, 0.4)),
   sigh: () => hiss('bandpass', 420, 0, 0.15, 1.0, 0.6),
+  step: () => (hiss('lowpass', 520, 0, 0.006, 0.07, 0.16), tone('sine', 85, 55, 0, 0.05, 0.1)),
   tap: () => tone('sine', 700, 700, 0, 0.05, 0.15),
 };
 

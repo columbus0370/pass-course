@@ -1,6 +1,6 @@
 import { runAi, startPass } from './ai';
 import { bestShot, evaluateLane, groundPassSpeed, keeperReach, leadPoint, passOption, shotSigma } from './model';
-import { AI_EVERY_TICKS, BALL, DT, EAGLE, FEINT, GOAL, KEEPER, MOVE, PASS, REQUEST, SCAN, SHOT, TACKLE, TICK_HZ } from './params';
+import { AI_EVERY_TICKS, BALL, DT, EAGLE, FEINT, GOAL, KEEPER, MOVE, PASS, PLAYER_MOVE, REQUEST, SCAN, SHOT, TACKLE, TICK_HZ } from './params';
 import { createRng, nextFloat, nextGaussian } from './rng';
 import type { FailReason, PlayerInput, Situation, Unit, World } from './types';
 import { add, angleDiff, angleOf, clamp, deg, dist, fromAngle, len, norm, scale, sub, turnToward, vec, type Vec } from './vec';
@@ -280,6 +280,22 @@ const applyPlayerInput = (w: World, p: Unit, input: PlayerInput): void => {
   if (input.shoot && owner) startShot(w, p, input.gaze);
 };
 
+/**
+ * First-person feel: whatever part of the velocity the stick is not asking for is removed by friction
+ * right away, so the player neither slides after release nor drifts wide in turns.
+ */
+const playerVelocity = (vel: Vec, desired: Vec): Vec => {
+  const wish = len(desired);
+  const dir = wish > 0 ? norm(desired) : vec(0, 0);
+  const along = vel.x * dir.x + vel.y * dir.y;
+  const keep = clamp(along, 0, wish); // already going the right way
+  const waste = sub(vel, scale(dir, keep));
+  const w0 = len(waste);
+  const against = along < 0 ? PLAYER_MOVE.counterFriction : 1;
+  const w1 = Math.max(0, w0 - Math.max(w0, PLAYER_MOVE.stopSpeed) * PLAYER_MOVE.friction * against * DT);
+  return add(scale(dir, Math.min(wish, keep + PLAYER_MOVE.accel * DT)), w0 > 0 ? scale(waste, w1 / w0) : waste);
+};
+
 const moveUnits = (w: World): void => {
   for (const u of w.units) {
     const toTarget = sub(u.target, u.pos);
@@ -290,7 +306,7 @@ const moveUnits = (w: World): void => {
     const desired = d > 0.05 ? scale(norm(toTarget), speed) : vec(0, 0);
     const dv = sub(desired, u.vel);
     const maxDv = MOVE.accel * (cutting ? 3 : 1) * DT; // the lane model has no run-up, so the cutter bursts
-    u.vel = len(dv) > maxDv ? add(u.vel, scale(norm(dv), maxDv)) : desired;
+    u.vel = u.isPlayer ? playerVelocity(u.vel, desired) : len(dv) > maxDv ? add(u.vel, scale(norm(dv), maxDv)) : desired;
     u.pos = add(u.pos, scale(u.vel, DT));
     if (!u.isPlayer && len(u.vel) > 0.3) u.facing = turnToward(u.facing, angleOf(u.vel), MOVE.bodyTurnRate * DT);
     if (!u.isPlayer && len(u.vel) <= 0.3) u.facing = turnToward(u.facing, angleOf(sub(w.ball.pos, u.pos)), MOVE.bodyTurnRate * DT);
