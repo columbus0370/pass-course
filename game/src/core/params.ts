@@ -23,6 +23,7 @@ export const BALL = {
   groundSpeedMax: 25,
   arriveSpeed: 7, // target arrival speed for auto-strength passes (GD-102)
   controlRadius: 1.0, // reach for cutting / generic touches (GD-022)
+  cutStepRadius: 3.0, // reach of the defender who won the cut roll, at the cut point
   receiveRadius: 2.0, // intended receiver of a pass takes a step to it (no miscontrol)
   looseCaptureRadius: 0.9,
   // The human player gets a wider reach so first-person receiving is not fiddly.
@@ -34,6 +35,7 @@ export const BALL = {
 
 export const PASS = {
   sigmaDeg: 1.5, // direction error base (GD-P13)
+  safeLane: 0.8, // passes at or above this lane chance are never cut
   releaseTicks: 12, // 0.25s kick motion (GD-027)
 };
 
@@ -71,12 +73,20 @@ export const SCAN = {
 
 export const SHOT = {
   speed: 23, // m/s, flat drive (GD-120: simple shoot)
-  sigmaDeg: 1.2, // direction error base, scaled by pressure and distance like passes
+  sigmaDeg: 1.0, // direction error base, scaled by pressure and distance like passes
   windupTicks: 12, // same 0.25s kick motion as passes (GD-027)
 };
+
+/** Keeper and blocks. The keeper covers `reach` plus `speed` for every second after `reaction`. */
+export const KEEPER = { x: 103.8, reaction: 0.3, speed: 3.0, reach: 0.9, blockRadius: 0.45, blockMargin: 0.4 };
+
+/** Feint: a sharp change of direction at speed wrong-foots a close opponent. */
+export const FEINT = { minAngleDeg: 50, minSpeed: 2.5, sampleTicks: 12, range: 3.2, stunTicks: 35, cooldownTicks: 60 };
+
+export const EAGLE = { ticks: 75, timeScale: 0.5, scanGain: 25, endBeforeArrivalSec: 0.6 };
 
 export const REQUEST = {
   cooldownTicks: 75, // 1.5s (GD-P08)
   activeTicks: 75,
-  answerMinLane: 0.7, // D-20
+  answerMinLane: 0.8, // D-20 says 0.7; 0.8 = PASS.safeLane, so an answered call always gets through
 };

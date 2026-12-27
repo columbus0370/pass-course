@@ -80,7 +80,7 @@ const numberSprite = (n: number, color: string): THREE.Sprite => {
 };
 
 const makeUnit = (u: Unit): UnitView => {
-  const model = createPlayerModel(u.side, u.number, u.number * 7 + (u.side === 'enemy' ? 3 : 0));
+  const model = createPlayerModel(u.side === 'enemy' && u.role === 'GK' ? 'keeper' : u.side, u.number, u.number * 7 + (u.side === 'enemy' ? 3 : 0));
   const num = numberSprite(u.number, u.side === 'ally' ? '#2456c8' : '#d8362a');
   num.position.y = 2.12;
   model.group.add(num);
@@ -109,6 +109,10 @@ export class FirstPersonView {
   private zone: THREE.Mesh;
   private offside: THREE.Mesh;
   private targetRing: THREE.Mesh;
+  private spotRing: THREE.Mesh;
+  private spot: { id: string; at: number } | null = null;
+  /** Whether the target zone is painted on the grass. */
+  showZone = true;
 
   constructor(canvas: HTMLCanvasElement, w: World) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -192,10 +196,23 @@ export class FirstPersonView {
     this.targetRing.visible = false;
     this.scene.add(this.targetRing);
 
+    this.spotRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.8, 1.05, 40),
+      new THREE.MeshBasicMaterial({ color: 0x7dff9a, transparent: true, depthWrite: false }),
+    );
+    this.spotRing.rotation.x = -Math.PI / 2;
+    this.spotRing.visible = false;
+    this.scene.add(this.spotRing);
+
     this.ball = createBallModel();
     this.scene.add(this.ball.group);
 
     this.reset(w);
+  }
+
+  /** Pulse a ring under a player ("I see it!"). */
+  highlight(id: string): void {
+    this.spot = { id, at: performance.now() };
   }
 
   /** Rebuild the player meshes for a (new) world. */
@@ -205,6 +222,7 @@ export class FirstPersonView {
     this.zone.position.copy(at((z.x_min + z.x_max) / 2, (z.y_min + z.y_max) / 2, 0.02));
     for (const v of this.units.values()) this.scene.remove(v.group);
     this.units.clear();
+    this.spot = null;
     for (const u of w.units) {
       if (u.isPlayer) continue; // first person: we do not draw ourselves
       const view = makeUnit(u);
@@ -244,7 +262,10 @@ export class FirstPersonView {
       while (dFacing < -Math.PI) dFacing += Math.PI * 2;
       v.prevFacing = u.facing;
       if (dt > 0) v.turnRate += (dFacing / dt - v.turnRate) * 0.25;
-      const bank = THREE.MathUtils.clamp(v.turnRate * 0.045, -0.2, 0.2);
+      let bank = THREE.MathUtils.clamp(v.turnRate * 0.045, -0.2, 0.2);
+      // Keeper dives toward the shot; a wrong-footed defender lurches.
+      if (u.role === 'GK' && u.side === 'enemy' && w.ball.shot) bank = -Math.sign(u.vel.y) * Math.min(1.2, Math.abs(u.vel.y) * 0.35);
+      else if (u.stun > 0) bank = 0.45 * Math.sin((u.stun / 35) * Math.PI);
 
       // --- NPC action motions, derived from the ball state
       const b = w.ball;
@@ -292,6 +313,16 @@ export class FirstPersonView {
     this.lastBallPos.copy(ballPos);
     this.ball.group.position.copy(ballPos);
     this.offside.position.copy(at(offsideLine(w), 34, 0.015));
+
+    this.zone.visible = this.showZone;
+    const spotUnit = this.spot ? w.units.find((u) => u.id === this.spot!.id && !u.isPlayer) : undefined;
+    const age = this.spot ? (now - this.spot.at) / 900 : 1;
+    this.spotRing.visible = !!spotUnit && age < 1;
+    if (spotUnit && age < 1) {
+      this.spotRing.position.copy(at(spotUnit.pos.x, spotUnit.pos.y, 0.04));
+      this.spotRing.scale.setScalar(1 + age * 1.6);
+      (this.spotRing.material as THREE.MeshBasicMaterial).opacity = 1 - age;
+    }
 
     const target = targetId ? w.units.find((u) => u.id === targetId) : undefined;
     this.targetRing.visible = !!target;

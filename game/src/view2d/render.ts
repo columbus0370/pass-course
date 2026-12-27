@@ -1,5 +1,6 @@
 import { passOption } from '../core/model';
 import { SCAN, TICK_HZ } from '../core/params';
+import type { Moment } from '../core/evaluation';
 import type { Unit, World } from '../core/types';
 import { bodyClass, offsideLine, player } from '../core/world';
 import { add, angleOf, deg, fromAngle, sub, type Vec } from '../core/vec';
@@ -263,6 +264,83 @@ export const render = (g: CanvasRenderingContext2D, w: World, gaze: number, ov: 
   g.arc(b.x, b.y, Math.max(3.5, 0.35 * cam.scale), 0, Math.PI * 2);
   g.fill();
   g.stroke();
+};
+
+const label = (g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string): void => {
+  g.font = `bold ${size}px system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineWidth = size / 4;
+  g.strokeStyle = 'rgba(0,0,0,0.8)';
+  g.strokeText(text, x, y);
+  g.fillStyle = color;
+  g.fillText(text, x, y);
+};
+
+/** Tactics board for the briefing: where you, the ball and the target zone are. */
+export const renderBriefing = (canvas: HTMLCanvasElement, w: World): void => {
+  const g = canvas.getContext('2d')!;
+  // Zoom to what matters: you, the ball and the target zone.
+  const zone = w.situation.clear_conditions.zone;
+  const pts = [player(w).pos, w.ball.pos, { x: zone.x_min, y: zone.y_min }, { x: zone.x_max, y: zone.y_max }];
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  const pad = 8;
+  const scale = Math.min(canvas.width / (Math.max(...xs) - Math.min(...xs) + pad * 2), canvas.height / (Math.max(...ys) - Math.min(...ys) + pad * 2));
+  const cam: Camera = {
+    scale,
+    ox: canvas.width / 2 - ((Math.max(...xs) + Math.min(...xs)) / 2) * scale,
+    oy: canvas.height / 2 - ((Math.max(...ys) + Math.min(...ys)) / 2) * scale,
+  };
+  render(g, w, player(w).facing, { lanes: false, shadows: false, passOdds: false, vision: false }, cam);
+  const size = Math.max(16, canvas.height / 17);
+  const me = toScreen(cam, player(w).pos);
+  const c = toScreen(cam, { x: (zone.x_min + zone.x_max) / 2, y: (zone.y_min + zone.y_max) / 2 });
+  const b = toScreen(cam, w.ball.pos);
+  const inside = (y: number) => Math.min(canvas.height - size, Math.max(size, y));
+  g.strokeStyle = '#ffe066';
+  g.lineWidth = size / 6;
+  g.setLineDash([size / 2, size / 3]);
+  arrow(g, me, c, size * 0.6);
+  g.setLineDash([]);
+  label(g, 'あなた', me.x, inside(me.y + size * 1.2), size, '#ffc46b');
+  label(g, 'ねらい', c.x, inside(c.y - size * 0.9), size, '#8dffb0');
+  label(g, 'ボール', b.x, inside(b.y - size * 1.2), size, '#fff');
+};
+
+const arrow = (g: CanvasRenderingContext2D, a: Vec, b: Vec, head: number): void => {
+  const d = angleOf(sub(b, a));
+  g.beginPath();
+  g.moveTo(a.x, a.y);
+  g.lineTo(b.x, b.y);
+  g.stroke();
+  g.save();
+  g.setLineDash([]);
+  g.beginPath();
+  for (const s of [-1, 1]) {
+    g.moveTo(b.x, b.y);
+    g.lineTo(b.x - head * Math.cos(d + s * 0.5), b.y - head * Math.sin(d + s * 0.5));
+  }
+  g.stroke();
+  g.restore();
+};
+
+/** Replay pause: what was chosen (orange) against the better option (green). */
+export const drawMoment = (g: CanvasRenderingContext2D, c: Camera, m: Moment): void => {
+  const size = Math.max(16, g.canvas.height / 24);
+  const from = toScreen(c, m.from);
+  const draw = (to: Vec, color: string, text: string, dy: number) => {
+    const p = toScreen(c, to);
+    g.strokeStyle = color;
+    g.lineWidth = size / 5;
+    arrow(g, from, p, size * 0.8);
+    g.beginPath();
+    g.arc(p.x, p.y, size * 0.95, 0, Math.PI * 2);
+    g.stroke();
+    label(g, text, Math.min(g.canvas.width - size * 2.5, Math.max(size * 2.5, p.x)), Math.min(g.canvas.height - size, Math.max(size, p.y + dy)), size, color);
+  };
+  draw(m.chosen, m.ideal ? '#ffb347' : '#7dff9a', m.ideal ? 'あなた' : '良い選択', size * 1.7);
+  if (m.ideal) draw(m.ideal, '#7dff9a', 'おすすめ', -size * 1.7);
 };
 
 /** Live body orientation relative to the ball holder (what the player would get if the ball arrived now). */

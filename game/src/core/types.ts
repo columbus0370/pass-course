@@ -24,6 +24,19 @@ export interface Zone {
   y_max: number;
 }
 
+/** 'easy' = beginner assist (zone and pass odds shown, slow motion on the receive). */
+export type Assist = 'easy' | 'normal';
+
+export interface Variation {
+  assist: Assist;
+  /** Enemy id -> teammate id whose lane from the player that enemy closes. */
+  blocks: Record<string, string>;
+  /** The teammate deliberately left open (pass stages). */
+  open: string | null;
+  /** How far the keeper stands off-centre (m). */
+  keeperBias: number;
+}
+
 export interface Situation {
   schema_version: number;
   id: string;
@@ -44,6 +57,10 @@ export interface Situation {
   units: SituationUnit[];
   ball: { owner: string | null; pos: Vec };
   clear_conditions: { type: 'receive_in_zone'; zone: Zone; body: 'open' | 'semi' | 'any'; then?: 'pass' | 'goal' };
+  /** Never varied (tutorial). */
+  fixed?: boolean;
+  /** Filled in by varySituation(). */
+  variation?: Variation;
   answers?: { best?: { receive_pos?: Vec } };
 }
 
@@ -67,6 +84,8 @@ export interface Unit {
   tackleCooldown: number;
   /** Ticks until this unit may touch a loose ball again (after losing it, etc.). */
   touchLock: number;
+  /** Ticks this unit is wrong-footed by a feint (barely moves, cannot tackle). */
+  stun: number;
 }
 
 export interface PassInfo {
@@ -85,12 +104,14 @@ export interface PassInfo {
 }
 
 export type Status = 'playing' | 'clear' | 'fail';
-export type FailReason = 'lost' | 'out_of_play' | 'offside' | 'time_up' | 'missed_shot' | 'early_goal';
+export type FailReason = 'lost' | 'out_of_play' | 'offside' | 'time_up' | 'missed_shot' | 'saved' | 'blocked';
 
 export interface GameEvent {
   tick: number;
   kind: string;
   text: string;
+  /** Unit the event is about ('spot' events). */
+  unit?: string;
 }
 
 /** Per-tick input of the human player. */
@@ -105,6 +126,8 @@ export interface PlayerInput {
   passTo: string | null;
   /** Shoot at goal (only in shoot_enabled situations, direction = gaze). */
   shoot: boolean;
+  /** Trigger Eagle Eye (needs a full gauge, off the ball only). */
+  eagle?: boolean;
 }
 
 export interface ScanTracker {
@@ -114,6 +137,8 @@ export interface ScanTracker {
   sinceAwayTicks: number;
   counted: boolean;
   total: number;
+  /** The current look away found someone not seen for 1s+ (only such scans charge the gauge). */
+  fresh: boolean;
   /** Tick of each completed scan. */
   ticks: number[];
 }
@@ -138,6 +163,11 @@ export interface World {
     shotFrom: string | null;
     /** Gaze direction captured when the shot was triggered. */
     shotDir: number;
+    /** Point on the goal line the shot was aimed at. */
+    shotAim: Vec | null;
+    shotTick: number;
+    /** Keeper's position across the goal when the shot left the foot. */
+    keeperY: number;
   };
   /** Ticks the current owner has held the ball. */
   holdTicks: number;
@@ -155,4 +185,12 @@ export interface World {
   lastReceiveBody: 'open' | 'semi' | 'closed' | null;
   /** Step 1 done: the player received the ball in the zone with the required body shape. Step 2 is a completed pass, or a goal when clear_conditions.then is 'goal'. */
   receivedOk: boolean;
+  /** Teammate who last passed to the player: giving it straight back does not finish a pass stage. */
+  lastFeeder: string | null;
+  /** Eagle Eye: gauge 0-100 and remaining ticks of game time (0 = off). */
+  gauge: number;
+  eagleTicks: number;
+  /** Feint detection: movement direction a moment ago. */
+  feint: { dir: number | null; sampleTick: number; cooldown: number };
+  lastSpotTick: number;
 }

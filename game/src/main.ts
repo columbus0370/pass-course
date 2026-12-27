@@ -1,13 +1,18 @@
 import { SITUATIONS } from './situations';
+import { createEvaluator, type Evaluation, type Moment } from './core/evaluation';
 import { passOption } from './core/model';
-import { DT, TICK_HZ } from './core/params';
+import { DT, EAGLE, TICK_HZ } from './core/params';
 import { validateSituation } from './core/situation';
-import type { PlayerInput, Situation, World } from './core/types';
+import type { Assist, GameEvent, PlayerInput, Situation, World } from './core/types';
+import { varySituation } from './core/variation';
 import { createWorld, player, step, timeLeft } from './core/world';
-import { angleOf, clamp, deg, dist, sub, vec, type Vec } from './core/vec';
+import { angleDiff, angleOf, clamp, deg, dist, sub, vec, type Vec } from './core/vec';
+import { audio } from './ui/audio';
+import { createCoach } from './ui/coach';
+import { termsIn } from './ui/glossary';
 import { pickTarget } from './ui/targeting';
 import { bindButton, createTouchControls } from './ui/touch';
-import { fitCamera, liveBody, render as render2d, toWorld, type Camera, type Overlays } from './view2d/render';
+import { drawMoment, fitCamera, liveBody, render as render2d, renderBriefing, toWorld, type Camera, type Overlays } from './view2d/render';
 import { FirstPersonView } from './view3d/scene';
 
 for (const s of SITUATIONS) {
@@ -16,23 +21,27 @@ for (const s of SITUATIONS) {
 }
 let stageIndex = 0;
 let situation: Situation = SITUATIONS[0];
-const CLEARED_KEY = 'pass-course.cleared';
-const loadCleared = (): Set<string> => {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(CLEARED_KEY) ?? '[]') as string[]);
-  } catch {
-    return new Set();
-  }
+const store = {
+  get<T>(key: string, fallback: T): T {
+    try {
+      return JSON.parse(localStorage.getItem(`pass-course.${key}`) ?? 'null') ?? fallback;
+    } catch {
+      return fallback;
+    }
+  },
+  set(key: string, value: unknown): void {
+    try {
+      localStorage.setItem(`pass-course.${key}`, JSON.stringify(value));
+    } catch {
+      /* private mode etc. */
+    }
+  },
 };
-const cleared = loadCleared();
-const markCleared = (id: string) => {
-  cleared.add(id);
-  try {
-    localStorage.setItem(CLEARED_KEY, JSON.stringify([...cleared]));
-  } catch {
-    /* private mode etc. */
-  }
-};
+const cleared = new Set(store.get<string[]>('cleared', []));
+const best = store.get<Record<string, { total: number; rank: string }>>('best', {});
+let assist: Assist = store.get<Assist>('assist', 'easy');
+/** Developer extras (overhead view during play, event log): add ?dev to the URL. */
+const DEV = new URLSearchParams(location.search).has('dev');
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -44,6 +53,16 @@ let replaying = false;
 let replayIndex = 0;
 let recorded: PlayerInput[] = [];
 let recordedPitch: number[] = [];
+let evaluator = createEvaluator();
+let evaluation: Evaluation | null = null;
+let coach = createCoach();
+/** Replay pauses still to come, and the one on screen now. */
+let pendingMoments: Moment[] = [];
+let moment: { m: Moment; left: number } | null = null;
+let seenEvents = 0;
+let endedAt = 0;
+let slowUntil = 0;
+const newSeed = () => Math.floor(Math.random() * 2 ** 31);
 
 const startFacing = () => deg(situation.units.find((u) => u.id === situation.player_unit.unit_id)!.facing_deg);
 let yaw = startFacing();
@@ -52,6 +71,7 @@ let shoulder: { dir: number; t: number } | null = null;
 let target: string | null = null;
 let mainPressed = false;
 let shootPressed = false;
+let eaglePressed = false;
 let sprintHeld = false;
 
 // ---- views -----------------------------------------------------------------
@@ -78,6 +98,7 @@ window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 const touch = createTouchControls($('touch'), $('stick'), $('knob'));
 bindButton($('btnMain'), () => (mainPressed = true));
 bindButton($('btnShoot'), () => (shootPressed = true));
+bindButton($('btnEagle'), () => (eaglePressed = true));
 bindButton($('btnSprint'), () => (sprintHeld = true), () => (sprintHeld = false));
 
 const keys = new Set<string>();
@@ -93,8 +114,9 @@ window.addEventListener('keydown', (e) => {
   if (k === 'x') shootPressed = true;
   if (k === 'z') startShoulder(-1);
   if (k === 'c' && view === 'fp') startShoulder(1);
-  if (k === 'r') restart();
-  if (k === 't') toggleView();
+  if (k === 'g') eaglePressed = true;
+  if (k === 'r' && started) $('btnRetry').click();
+  if (k === 't' && DEV) toggleView();
   if (view === 'top') {
     if (k === 'l') overlays.lanes = !overlays.lanes;
     if (k === 'c') overlays.shadows = !overlays.shadows;
@@ -128,7 +150,9 @@ const keyAxis = (pos: string[], neg: string[]) => (pos.some((k) => keys.has(k)) 
 
 const readInputFp = (): PlayerInput => {
   // Look: touch drag + Q/E/arrow keys.
-  yaw += touch.dYaw + keyAxis(['e', 'arrowright'], ['q', 'arrowleft']) * deg(150) * DT;
+  // The head stays put while the view is overhead (GD-094).
+  if (world.eagleTicks > 0) touch.dYaw = touch.dPitch = touch.flick = 0;
+  else yaw += touch.dYaw + keyAxis(['e', 'arrowright'], ['q', 'arrowleft']) * deg(150) * DT;
   pitch = clamp(pitch + touch.dPitch, deg(-45), deg(15));
   touch.dYaw = touch.dPitch = 0;
   if (touch.flick) {
@@ -141,12 +165,16 @@ const readInputFp = (): PlayerInput => {
   }
   const gaze = yaw + shoulderOffset();
 
+  const eagle = eaglePressed;
+  eaglePressed = false;
   // Move relative to where you face (not where the shoulder check looks).
   const sx = touch.stick.x + keyAxis(['d'], ['a']);
   const sy = touch.stick.y + keyAxis(['w'], ['s']);
   const fwd = vec(Math.cos(yaw), Math.sin(yaw));
   const right = vec(Math.cos(yaw + Math.PI / 2), Math.sin(yaw + Math.PI / 2));
   let move = vec(fwd.x * sy + right.x * sx, fwd.y * sy + right.y * sx);
+  // Eagle Eye is seen from above: up on the stick is up on the screen.
+  if (world.eagleTicks > 0) move = vec(sx, -sy);
   const l = Math.hypot(move.x, move.y);
   if (l > 1) move = vec(move.x / l, move.y / l);
 
@@ -163,6 +191,7 @@ const readInputFp = (): PlayerInput => {
     request: press && !holding,
     passTo: press && holding ? target : null,
     shoot: shoot && holding,
+    eagle: eagle && !holding,
   };
 };
 
@@ -202,86 +231,130 @@ const readInputTop = (): PlayerInput => {
 };
 
 // ---- flow ------------------------------------------------------------------
-const restart = () => {
+/** Start the current layout from the beginning (used by replay and by a new attempt). */
+const rewind = () => {
   world = createWorld(situation);
-  recorded = [];
-  recordedPitch = [];
-  replaying = false;
   replayIndex = 0;
   yaw = startFacing();
   gaze2d = yaw;
   pitch = deg(-8);
   shoulder = null;
   target = null;
-  shootPressed = false;
+  mainPressed = shootPressed = eaglePressed = false;
+  touch.dYaw = touch.dPitch = touch.flick = 0;
+  seenEvents = 0;
+  endedAt = 0;
+  slowUntil = 0;
+  moment = null;
+  lastZoneText = '';
   fp.reset(world);
+  fp.showZone = zoneShown();
   cam2d = fitCamera(world, topCanvas.width, topCanvas.height);
   $('result').hidden = true;
+  $('confetti').innerHTML = '';
 };
 
+/** New attempt: a fresh layout every time, so the answer has to be read and not remembered. */
+const newAttempt = () => {
+  situation = varySituation(SITUATIONS[stageIndex], newSeed(), assist);
+  recorded = [];
+  recordedPitch = [];
+  replaying = false;
+  evaluation = null;
+  evaluator = createEvaluator();
+  coach = createCoach();
+  rewind();
+  setView('fp');
+};
+
+/** The zone is painted for beginners and on the easier stages; otherwise it is only on the tactics board. */
+const zoneShown = () => assist === 'easy' || (SITUATIONS[stageIndex].difficulty ?? 1) <= 2;
+
 const startReplay = () => {
-  const inputs = recorded;
-  const pitches = recordedPitch;
-  restart();
-  recorded = inputs;
-  recordedPitch = pitches;
   replaying = true;
+  pendingMoments = [...(evaluation?.moments ?? [])];
+  rewind();
   setView('top');
 };
 
 const setView = (v: 'fp' | 'top') => {
   view = v;
-  document.body.className = v;
+  document.body.className = `${v}${replaying ? ' replay' : ''}`;
   $('btnView').textContent = v === 'fp' ? '俯瞰（開発用）' : '一人称に戻す';
+  $('caption').hidden = true;
   resize();
 };
 const toggleView = () => setView(view === 'fp' ? 'top' : 'fp');
 
+$('btnView').hidden = !DEV;
+$('log').hidden = !DEV;
 $('btnView').addEventListener('click', toggleView);
-$('btnRetry').addEventListener('click', () => {
-  restart();
-  setView('fp');
-});
+$('btnRetry').addEventListener('click', newAttempt);
 $('btnAgain').addEventListener('click', () => {
-  restart();
-  setView('fp');
+  audio.play('whistle');
+  newAttempt();
 });
 $('btnReplay').addEventListener('click', startReplay);
+
 // ---- stage select ------------------------------------------------------------
 const ROLE_NAME: Record<string, string> = { CB: 'センターバック', SB: 'サイドバック', DM: 'ボランチ', IH: 'インサイドハーフ', WG: 'ウイング', CF: 'センターフォワード', GK: 'GK' };
 
 const renderStageList = () => {
   $('stages').innerHTML = SITUATIONS.map((s, i) => {
     const stars = '★'.repeat(s.difficulty ?? 1) + '☆'.repeat(Math.max(0, 5 - (s.difficulty ?? 1)));
-    const done = cleared.has(s.id) ? '<span class="done">✓ クリア済</span>' : '';
+    const top = best[s.id];
+    const done = cleared.has(s.id) ? `<span class="done">✓ クリア済${top ? `　最高 ${top.rank}（${top.total}点）` : ''}</span>` : '';
     return `<button class="stage" data-i="${i}"><b>${s.title}</b><small>${ROLE_NAME[s.player_unit.role] ?? s.player_unit.role}　${stars}</small>${done}</button>`;
   }).join('');
+  $('optEasy').classList.toggle('on', assist === 'easy');
+  $('optNormal').classList.toggle('on', assist === 'normal');
+  $('optSound').textContent = audio.muted ? '音：オフ' : '音：オン';
 };
+
+const setAssist = (a: Assist) => {
+  assist = a;
+  store.set('assist', a);
+  renderStageList();
+};
+$('optEasy').addEventListener('click', () => setAssist('easy'));
+$('optNormal').addEventListener('click', () => setAssist('normal'));
+$('optSound').addEventListener('click', () => {
+  audio.toggleMute();
+  renderStageList();
+});
 
 const showMenu = () => {
   started = false;
+  replaying = false;
+  setView('fp');
   $('result').hidden = true;
+  $('confetti').innerHTML = '';
   renderStageList();
   $('stageInfo').hidden = true;
   $('stageList').hidden = false;
   $('start').hidden = false;
 };
 
-/** Load a stage and show its briefing (goal) before play. */
+/** Load a stage and show its briefing (tactics board, goal, terms) before play. */
 const selectStage = (i: number) => {
   stageIndex = i;
-  situation = SITUATIONS[i];
-  restart();
-  setView('fp');
+  newAttempt();
   $('startTitle').textContent = `${situation.id}　${situation.title}`;
   $('startGoal').textContent = situation.goal_text;
+  $('terms').innerHTML = termsIn(situation.goal_text)
+    .map((x) => `<dt>${x.term}</dt><dd>${x.note}</dd>`)
+    .join('');
+  renderBriefing($<HTMLCanvasElement>('board'), world);
   $('stageList').hidden = true;
   $('stageInfo').hidden = false;
 };
 
 $('stages').addEventListener('click', (e) => {
   const btn = (e.target as HTMLElement).closest<HTMLElement>('.stage');
-  if (btn) selectStage(Number(btn.dataset.i));
+  if (!btn) return;
+  audio.unlock();
+  audio.play('tap');
+  selectStage(Number(btn.dataset.i));
 });
 $('btnBack').addEventListener('click', showMenu);
 $('btnMenu').addEventListener('click', showMenu);
@@ -293,6 +366,8 @@ $('btnNext').addEventListener('click', () => {
 
 $('btnStart').addEventListener('click', async () => {
   if (started) return;
+  audio.unlock();
+  audio.play('whistle');
   started = true;
   $('start').hidden = true;
   // Best effort: fullscreen + landscape lock (works on Android Chrome; iOS Safari ignores it).
@@ -306,72 +381,179 @@ $('btnStart').addEventListener('click', async () => {
   resize();
 });
 
+// ---- event effects -----------------------------------------------------------
+const flashSpot = (text: string) => {
+  const el = $('spot');
+  el.textContent = text;
+  el.classList.remove('on');
+  void el.offsetWidth; // restart the animation
+  el.classList.add('on');
+};
+
+const confetti = () => {
+  const colors = ['#ff9f1c', '#57d9ff', '#7dff9a', '#ffd24a', '#ffffff'];
+  $('confetti').innerHTML = Array.from({ length: 36 }, (_, i) => `<i style="left:${Math.random() * 100}%;background:${colors[i % 5]};animation-delay:${(Math.random() * 0.5).toFixed(2)}s"></i>`).join('');
+};
+
+const onEvent = (e: GameEvent) => {
+  if (e.kind === 'pass') audio.play('kick');
+  else if (e.kind === 'shot') audio.play('shot');
+  else if (e.kind === 'receive') audio.play('trap');
+  else if (e.kind === 'request') audio.play('call');
+  else if (e.kind === 'tackle' || e.kind === 'cut') audio.play('tackle');
+  else if (e.kind === 'eagle') audio.play('eagle');
+  else if (e.kind === 'feint') audio.play('feint');
+  else if (e.kind === 'fail') audio.play('sigh');
+  else if (e.kind === 'clear') audio.play('cheer');
+  if (replaying) return;
+  if (e.kind === 'spot') {
+    audio.play('spot');
+    flashSpot(e.text);
+    if (e.unit) fp.highlight(e.unit);
+    navigator.vibrate?.(25);
+  } else if (e.kind === 'feint') flashSpot('かわした！');
+  else if (e.kind === 'clear') {
+    flashSpot(world.ball.shot ? 'ゴール！' : 'ナイスパス！');
+    confetti();
+    navigator.vibrate?.([30, 40, 60]);
+  }
+};
+
 // ---- HUD -------------------------------------------------------------------
 const BODY_TEXT = { open: 'オープン（前を向ける）', semi: '半身（セミ）', closed: '背中向き（クローズ）' } as const;
-let lastToastTick = -1;
+/** Kinds with their own effect, or internal: not repeated in the toast. */
+const QUIET = new Set(['spot', 'lost', 'eagle']);
+let lastZoneText = '';
 
-const updateHud = (gaze: number) => {
+/** Distance to the target zone, plus which way to turn when the zone is painted. */
+const zoneHint = (gaze: number): string => {
+  if (replaying || world.ball.owner === world.playerId || world.eagleTicks > 0 || world.status !== 'playing') return '';
+  const z = situation.clear_conditions.zone;
+  const p = player(world).pos;
+  const near = vec(clamp(p.x, z.x_min, z.x_max), clamp(p.y, z.y_min, z.y_max));
+  const d = dist(p, near);
+  if (d < 0.1) return 'ねらいの場所に入った';
+  const rel = Math.round((angleDiff(angleOf(sub(near, p)), gaze) * 180) / Math.PI / 15) * 15;
+  return zoneShown() ? `<i style="transform:rotate(${rel}deg)">▲</i> 緑の枠まで ${Math.ceil(d)}m` : `作戦図の場所まで ${Math.ceil(d)}m`;
+};
+
+const BARS: [keyof Pick<Evaluation, 'look' | 'receive' | 'decide'>, string][] = [
+  ['look', '見る'],
+  ['receive', '受ける'],
+  ['decide', '選ぶ'],
+];
+
+const showResult = () => {
+  const ok = world.status === 'clear';
+  if (!replaying || !evaluation) {
+    evaluation = evaluator.result(world);
+    if (ok) {
+      cleared.add(situation.id);
+      store.set('cleared', [...cleared]);
+      if (evaluation.total > (best[situation.id]?.total ?? -1)) {
+        best[situation.id] = { total: evaluation.total, rank: evaluation.rank };
+        store.set('best', best);
+      }
+    }
+  }
+  const ev = evaluation;
+  $('btnNext').hidden = !ok;
+  $('btnAgain').textContent = ok ? 'もう一度（配置が変わる）' : 'もう一度挑戦';
+  $('btnAgain').className = ok ? 'cta sub' : 'cta';
+  $('result').className = `overlay ${ok ? 'clear' : 'fail'}`;
+  $('resultTitle').textContent = ok ? `CLEAR ${'★'.repeat(ev.stars)}${'☆'.repeat(3 - ev.stars)}` : 'FAILED';
+  $('resultText').textContent = world.events.filter((e) => e.kind === 'clear' || e.kind === 'fail').pop()?.text ?? '';
+  $('rank').textContent = ev.rank;
+  $('rankNote').textContent = `${ev.total}点${assist === 'easy' ? '（補助 ×0.9）' : ''}`;
+  $('bars').innerHTML = BARS.map(([k, name]) => `<div class="bar"><span>${name}</span><div><b style="width:${ev[k] ?? 0}%"></b></div><span>${ev[k] ?? '—'}</span></div>`).join('');
+  $('feedback').innerHTML = `<li class="g"><b>良かった</b>${ev.good}</li>` + ev.improve.map((x) => `<li class="i"><b>次は</b>${x}</li>`).join('');
+  $('btnReplay').hidden = ev.moments.length === 0;
+  $('result').hidden = false;
+};
+
+const updateHud = (gaze: number, now: number) => {
+  for (; seenEvents < world.events.length; seenEvents++) onEvent(world.events[seenEvents]);
   $('time').textContent = `残り ${timeLeft(world).toFixed(1)} 秒`;
   $('scans').textContent = `首振り ${world.scan.total} 回`;
   const body = liveBody(world, gaze);
   const holding = world.ball.owner === world.playerId;
   $('body').textContent = body ? `体の向き：${BODY_TEXT[body]}` : 'ボール保持中';
   $('body').className = `chip ${body ?? ''}`;
-  const finishStage = world.situation.clear_conditions.then === 'goal';
+  const finishStage = situation.clear_conditions.then === 'goal';
   $('mode').textContent = replaying
-    ? '▶ リプレイ中'
-    : world.receivedOk && holding
-      ? finishStage
-        ? 'STEP 2：ドリブルで運んでシュートを打とう'
-        : 'STEP 2：味方にパスをつなごう'
-      : 'STEP 1：緑の枠で受けよう';
+    ? '▶ 解説リプレイ'
+    : holding && finishStage
+      ? 'STEP 2：運んで、空いたコースへシュート'
+      : holding && world.receivedOk
+        ? 'STEP 2：空いている味方にパス'
+        : holding
+          ? '一度パスで戻して、受け直そう'
+          : 'STEP 1：ねらいの場所で受けよう';
 
-  ($('btnMainIcon') as HTMLImageElement).src = holding ? './assets/icon_pass.png' : './assets/icon_request.png';
+  const icon = holding ? './assets/icon_pass.png' : './assets/icon_request.png';
+  if (!($('btnMainIcon') as HTMLImageElement).src.endsWith(icon.slice(1))) ($('btnMainIcon') as HTMLImageElement).src = icon;
   $('btnMainLabel').textContent = holding ? 'パス' : '要求';
-  // Shoot is its own button, available whenever the player holds the ball in a shoot-enabled stage.
-  $('btnShoot').hidden = !(holding && world.situation.rules.shoot_enabled);
+  // Shoot and Eagle Eye share a spot: one is for on the ball, the other for off it.
+  $('btnShoot').hidden = !(holding && situation.rules.shoot_enabled);
+  $('btnEagle').hidden = holding || !!situation.fixed;
+  $('btnEagle').style.setProperty('--g', String(world.gauge));
+  $('btnEagle').classList.toggle('ready', world.gauge >= 100);
+  document.body.classList.toggle('eagle', world.eagleTicks > 0 && view === 'fp');
+
+  const hint = zoneHint(gaze);
+  if (hint !== lastZoneText) $('zoneHint').innerHTML = lastZoneText = hint;
+  $('coach').textContent = situation.fixed && started && !replaying && world.status === 'playing' ? coach(world, gaze) : '';
 
   const t = target ? world.units.find((u) => u.id === target) : undefined;
-  if (holding && t) {
-    const pct = Math.round(passOption(world, player(world), t).lane.pLane * 100);
-    $('target').textContent = `→ ${t.number}番　成功率 ${pct}%`;
-    $('target').style.color = pct >= 70 ? '#7dff9a' : pct >= 40 ? '#ffe066' : '#ff7a7a';
+  if (holding && t && !replaying) {
+    // Beginners see how open the lane is; otherwise it has to be read from the picture.
+    const p = passOption(world, player(world), t).lane.pLane;
+    $('target').textContent = `→ ${t.number}番${assist === 'easy' ? (p >= 0.7 ? '　通りやすい' : p >= 0.4 ? '　五分五分' : '　通りにくい') : ''}`;
+    $('target').style.color = assist !== 'easy' ? '#fff' : p >= 0.7 ? '#7dff9a' : p >= 0.4 ? '#ffe066' : '#ff7a7a';
   } else {
-    $('target').textContent = holding ? '照準を味方に合わせよう' : '';
+    $('target').textContent = holding && !finishStage ? '照準を味方に合わせよう' : '';
     $('target').style.color = '#fff';
   }
 
-  const ev = world.events[world.events.length - 1];
-  if (ev && world.tick - ev.tick < TICK_HZ * 2.5) {
-    if (ev.tick !== lastToastTick) {
-      $('toast').textContent = ev.text;
-      lastToastTick = ev.tick;
-    }
-  } else $('toast').textContent = '';
-  $('log').innerHTML = world.events
-    .slice(-6)
-    .map((e) => `<div>${(e.tick / TICK_HZ).toFixed(1)}s ${e.text}</div>`)
-    .join('');
+  const ev = world.events.filter((e) => !QUIET.has(e.kind)).pop();
+  $('toast').textContent = ev && world.tick - ev.tick < TICK_HZ * 2.5 ? ev.text : '';
+  if (DEV)
+    $('log').innerHTML = world.events
+      .slice(-6)
+      .map((e) => `<div>${(e.tick / TICK_HZ).toFixed(1)}s ${e.text}</div>`)
+      .join('');
 
-  if (world.status !== 'playing' && $('result').hidden) {
-    const ok = world.status === 'clear';
-    if (ok && !replaying) markCleared(situation.id);
-    $('btnNext').hidden = !ok;
-    $('result').className = `overlay ${ok ? 'clear' : 'fail'}`;
-    $('resultTitle').textContent = ok ? 'CLEAR' : 'FAILED';
-    const last = world.events.filter((e) => e.kind === 'clear' || e.kind === 'fail').pop();
-    $('resultText').textContent = last?.text ?? '';
-    $('resultDetail').textContent = `首振り ${world.scan.total} 回 ／ 受けたときの体の向き：${world.lastReceiveBody ? BODY_TEXT[world.lastReceiveBody] : '—'}`;
-    $('result').hidden = false;
+  // Let the finish be seen for a moment before the result covers it.
+  if (started && world.status !== 'playing' && $('result').hidden && !moment) {
+    if (!endedAt) endedAt = now;
+    else if (now - endedAt > 1100) showResult();
   }
 };
 
 // ---- loop ------------------------------------------------------------------
+const MOMENT_SEC = 2.6;
+
+/** Game speed: Eagle Eye halves it; beginner assist slows the pass to the player and the second after it. */
+const timeScale = (): number => {
+  if (replaying) return 1;
+  if (world.eagleTicks > 0) return EAGLE.timeScale;
+  if (assist !== 'easy' || world.status !== 'playing') return 1;
+  if (world.ball.pass?.to === world.playerId) slowUntil = world.tick + TICK_HZ;
+  return world.tick < slowUntil ? 0.6 : 1;
+};
+
 let acc = 0;
 let last = performance.now();
 const frame = (now: number) => {
-  acc += Math.min(0.25, (now - last) / 1000);
+  const real = Math.min(0.25, (now - last) / 1000);
   last = now;
+  if (moment) {
+    moment.left -= real;
+    if (moment.left <= 0) {
+      moment = null;
+      $('caption').hidden = true;
+    }
+  } else acc += real * timeScale();
   let gaze = yaw + shoulderOffset();
   while (acc >= DT) {
     acc -= DT;
@@ -392,12 +574,25 @@ const frame = (now: number) => {
     }
     gaze = input.gaze;
     step(world, input);
+    if (!replaying) evaluator.observe(world);
+    else if (pendingMoments[0] && world.tick >= pendingMoments[0].tick) {
+      moment = { m: pendingMoments.shift()!, left: MOMENT_SEC };
+      $('caption').textContent = moment.m.text;
+      $('caption').hidden = false;
+      acc = 0;
+      break;
+    }
   }
-  if (view === 'fp') fp.render(world, gaze, pitch, target);
-  else render2d(g2d, world, gaze, overlays, cam2d);
-  updateHud(gaze);
+  if (view === 'fp' && world.eagleTicks === 0) fp.render(world, gaze, pitch, target);
+  else render2d(g2d, world, gaze, view === 'top' ? overlays : EAGLE_OVERLAYS, cam2d);
+  if (moment) drawMoment(g2d, cam2d, moment.m);
+  updateHud(gaze, now);
   requestAnimationFrame(frame);
 };
+const EAGLE_OVERLAYS: Overlays = { lanes: false, shadows: false, passOdds: false, vision: false };
+
+// Lets automated play tests read the state (only with ?dev).
+if (DEV) Object.defineProperty(window, '__world', { get: () => ({ world, yaw, situation }) });
 
 showMenu();
 resize();

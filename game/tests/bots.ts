@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
 import { SITUATIONS } from '../src/situations';
 import type { PlayerInput, Situation, World } from '../src/core/types';
-import { bodyClass, createWorld, offsideLine, player, step } from '../src/core/world';
+import { createWorld, offsideLine, player, step } from '../src/core/world';
 import { add, angleOf, clamp, dist, len, norm, scale, sub, vec, type Vec } from '../src/core/vec';
-import { evaluateLane, groundPassSpeed, passOption } from '../src/core/model';
+import { bestShot, evaluateLane, groundPassSpeed, passOption } from '../src/core/model';
+import { varySituation } from '../src/core/variation';
+import { createEvaluator } from '../src/core/evaluation';
+import { angleDiff } from '../src/core/vec';
 import { TICK_HZ } from '../src/core/params';
 
 export let situation: Situation = SITUATIONS[0];
@@ -37,20 +39,23 @@ const bestSpot = (w: World): Vec => {
   return best;
 };
 
-/** Step 2: pass to the teammate with the safest lane. */
+/** Step 2: pass to the teammate with the safest lane; with nothing on, give it back and start again. */
 const bestPassTarget = (w: World): string | null => {
   const p = player(w);
   let best: string | null = null;
   let bestLane = -1;
   for (const u of w.units) {
-    if (u.side !== 'ally' || u.isPlayer) continue;
+    if (u.side !== 'ally' || u.isPlayer || u.id === w.lastFeeder) continue;
     const lane = passOption(w, p, u).lane.pLane;
     if (lane > bestLane) {
       bestLane = lane;
       best = u.id;
     }
   }
-  return best;
+  if (bestLane >= 0.6) return best;
+  const feeder = w.units.find((u) => u.id === w.lastFeeder);
+  if (feeder && w.holdTicks > 50 && passOption(w, p, feeder).lane.pLane >= 0.6) return feeder.id;
+  return w.holdTicks > 100 ? best : null;
 };
 
 export const modelAnswerBot = (w: World): PlayerInput => {
@@ -59,12 +64,16 @@ export const modelAnswerBot = (w: World): PlayerInput => {
     // Goal-type stages (CF): dribble toward goal and shoot once in range.
     if (situation.clear_conditions.then === 'goal') {
       const goal = vec(105, 34);
-      const dGoal = dist(p.pos, goal);
-      const nearestEnemy = Math.min(...w.units.filter((e) => e.side === 'enemy').map((e) => dist(e.pos, p.pos)));
-      const shootNow = w.receivedOk && (dGoal <= 19 || (dGoal <= 25 && nearestEnemy < 2.2));
-      const toGoal = angleOf(sub(goal, p.pos));
-      if (shootNow) return { move: vec(0, 0), sprint: false, gaze: toGoal, request: false, passTo: null, shoot: true };
-      return { move: norm(sub(goal, p.pos)), sprint: true, gaze: toGoal, request: false, passTo: null, shoot: false };
+      const shot = bestShot(w, p.pos);
+      const enemy = w.units.filter((e) => e.side === 'enemy' && e.role !== 'GK').sort((a, b) => dist(a.pos, p.pos) - dist(b.pos, p.pos))[0];
+      const close = dist(enemy.pos, p.pos);
+      const shootNow = shot.p >= 0.85 || (close < 2 && shot.p >= 0.4) || w.holdTicks > 250;
+      if (shootNow) return { move: vec(0, 0), sprint: false, gaze: shot.dir, request: false, passTo: null, shoot: true };
+      // Carry toward goal, bending around the closest opponent (which is also what a feint is).
+      let dir = angleOf(sub(goal, p.pos));
+      const toEnemy = angleOf(sub(enemy.pos, p.pos));
+      if (close < 3 && Math.abs(angleDiff(toEnemy, dir)) < 1.2) dir = toEnemy + (angleDiff(dir, toEnemy) >= 0 ? 1.3 : -1.3);
+      return { move: vec(Math.cos(dir), Math.sin(dir)), sprint: true, gaze: angleOf(sub(goal, p.pos)), request: false, passTo: null, shoot: false };
     }
     // Take a short moment (0.3s) after the first touch, then pass.
     return { move: vec(0, 0), sprint: false, gaze: p.facing, request: false, passTo: w.holdTicks > 15 ? bestPassTarget(w) : null, shoot: false };
@@ -130,38 +139,67 @@ export const modelAnswerBot = (w: World): PlayerInput => {
     move: far ? norm(toTarget) : vec(0, 0),
     sprint: dist(p.pos, target) > 3,
     gaze: shoulderCheck ? open + Math.PI * 0.6 : open,
-    request: dist(p.pos, target) < 2 && w.tick % 40 === 0,
+    request: dist(p.pos, target) < 2 && w.tick % 10 === 0 && !w.ball.pass && passOption(w, holder, p).lane.pLane >= 0.82,
     passTo: null,
     shoot: false,
   };
 };
 
-export const play = (seed: number, s?: Situation) => {
-  if (s) situation = s;
+/** One attempt at a fresh variation of the stage. */
+export const play = (seed: number, s: Situation, bot: (w: World) => PlayerInput = modelAnswerBot) => {
+  situation = varySituation(s, seed, 'normal');
   botTarget = null;
-  const w = createWorld({ ...situation, seed });
-  while (w.status === 'playing') step(w, modelAnswerBot(w));
-  return w;
+  const w = createWorld(situation);
+  const ev = createEvaluator();
+  while (w.status === 'playing') {
+    step(w, bot(w));
+    ev.observe(w);
+  }
+  return { w, ev: ev.result(w) };
 };
 
-describe.each(SITUATIONS.map((s) => [s.id, s] as const))('%s model answer', (_id, s) => {
-  it('clears in most seeds (target: 80%+, LV-404)', () => {
-    situation = s;
-    let clears = 0;
-    const reasons: Record<string, number> = {};
-    const N = 40;
-    for (let i = 0; i < N; i++) {
-      const w = play(1000 + i);
-      if (w.status === 'clear') clears++;
-      else reasons[w.failReason ?? '?'] = (reasons[w.failReason ?? '?'] ?? 0) + 1;
-    }
-    console.log(`${s.id} model answer clear rate ${clears}/${N}`, reasons);
-    expect(clears / N).toBeGreaterThanOrEqual(0.8);
-  });
-});
+/**
+ * A player who never looks around: runs to the marked zone, spams the request button, then passes to
+ * someone at random or shoots straight at the goal centre.
+ */
+export const blindBot = (pick: number) => (w: World): PlayerInput => {
+  const p = player(w);
+  const goal = vec(105, 34);
+  const shootStage = situation.clear_conditions.then === 'goal';
+  if (w.ball.owner === p.id) {
+    const mates = w.units.filter((u) => u.side === 'ally' && !u.isPlayer && u.role !== 'GK');
+    const toGoal = sub(goal, p.pos);
+    const inRange = dist(goal, p.pos) < 20;
+    return {
+      move: shootStage && !inRange ? norm(toGoal) : vec(0, 0),
+      sprint: true,
+      gaze: shootStage ? angleOf(toGoal) : p.facing,
+      request: false,
+      passTo: !shootStage && w.holdTicks > 5 ? mates[(pick + Math.floor(w.tick / 50)) % mates.length].id : null,
+      shoot: shootStage && inRange,
+    };
+  }
+  const z = situation.clear_conditions.zone;
+  let target = vec((z.x_min + z.x_max) / 2, (z.y_min + z.y_max) / 2);
+  if (!w.ball.pass) target = vec(Math.min(target.x, offsideLine(w) - 0.3), target.y);
+  const coming = w.ball.pass?.to === p.id;
+  const toBall = norm(sub(w.ball.pos, p.pos));
+  return { move: !coming && dist(target, p.pos) > 0.6 ? norm(sub(target, p.pos)) : vec(0, 0), sprint: true, gaze: angleOf(vec(toBall.x + 1, toBall.y)), request: w.tick % 10 === 0, passTo: null, shoot: false };
+};
 
-describe('body rule', () => {
-  it('receiving with the back to goal does not clear', () => {
-    expect(bodyClass(Math.PI, vec(62, 20), vec(44, 34))).not.toBe('open');
-  });
-});
+export const N = 60;
+export const tally = (s: Situation, bot: (i: number) => (w: World) => PlayerInput) => {
+  let clears = 0;
+  let score = 0;
+  let decide = 0;
+  const reasons: Record<string, number> = {};
+  for (let i = 0; i < N; i++) {
+    const { w, ev } = play(1000 + i, s, bot(i));
+    score += ev.total / N;
+    decide += (ev.decide ?? 0) / N;
+    if (w.status === 'clear') clears++;
+    else reasons[w.failReason ?? '?'] = (reasons[w.failReason ?? '?'] ?? 0) + 1;
+  }
+  return { clears, score, decide, reasons };
+};
+
